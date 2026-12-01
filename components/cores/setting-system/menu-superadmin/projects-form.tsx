@@ -32,7 +32,7 @@ import {
 import { useTranslations } from "next-intl"
 import { COLOR_PRESET_BG_CLASSES } from "@/config/projects/helper"
 import { cn } from "@/lib/utils"
-import { Upload, Loader2, Image as ImageIcon } from "lucide-react"
+import { Upload, Loader2, Image as ImageIcon, Info } from "lucide-react"
 import { toast } from "sonner"
 
 const COLOR_OPTIONS: ColorPreset[] = [
@@ -62,12 +62,8 @@ const createFormSchema = (t: (key: string) => string, isEdit: boolean) =>
     domain: z
       .string({ error: t("form.domainRequired") })
       .refine((v) => v.trim().length > 0, { error: t("form.domainRequired") }),
-    logo: z
-      .string({ error: t("form.logoRequired") })
-      .refine((v) => v.trim().length > 0, { error: t("form.logoRequired") }),
-    appIcon: z
-      .string({ error: t("form.appIconRequired") })
-      .refine((v) => v.trim().length > 0, { error: t("form.appIconRequired") }),
+    logo: z.string().optional(),
+    appIcon: z.string().optional(),
     color: z
       .enum(
         [
@@ -118,62 +114,60 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
       id: initialData?.code || initialData?.id || "",
       name: initialData?.name || "",
       domain: initialData?.domain || "",
-      logo: initialData?.logo || "/logo-le-full.svg",
-      appIcon: initialData?.appIcon || "/logo-le.svg",
+      logo: initialData?.logo || "",
+      appIcon: initialData?.appIcon || "",
       color: (initialData?.color as ColorPreset) || "blue",
       enableLoginOtp: initialData?.enableLoginOtp ?? false,
     },
   })
 
   const [uploadingField, setUploadingField] = React.useState<"logo" | "appIcon" | null>(null)
+  const [isUploading, setIsUploading] = React.useState(false)
+  const [pendingFiles, setPendingFiles] = React.useState<{ logo?: File; appIcon?: File }>({})
   const [logoError, setLogoError] = React.useState(false)
   const [appIconError, setAppIconError] = React.useState(false)
   const logoInputRef = React.useRef<HTMLInputElement>(null)
   const appIconInputRef = React.useRef<HTMLInputElement>(null)
+  const previewUrlsRef = React.useRef<{ logo?: string; appIcon?: string }>({})
 
-  const processFile = async (file: File, fieldName: "logo" | "appIcon") => {
-    setUploadingField(fieldName)
-    try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("type", fieldName)
-
-      const res = await uploadProjectAsset(formData)
-      if (res.success && res.url) {
-        form.setValue(fieldName, res.url, { shouldValidate: true, shouldDirty: true })
-        if (fieldName === "logo") setLogoError(false)
-        if (fieldName === "appIcon") setAppIconError(false)
-        toast.success(t("form.uploadSuccess"))
-      } else {
-        const reader = new FileReader()
-        reader.onload = () => {
-          const dataUrl = reader.result as string
-          form.setValue(fieldName, dataUrl, { shouldValidate: true, shouldDirty: true })
-          if (fieldName === "logo") setLogoError(false)
-          if (fieldName === "appIcon") setAppIconError(false)
-          toast.success(t("form.uploadSuccess"))
-        }
-        reader.onerror = () => {
-          toast.error(res.message || t("form.uploadError"))
-        }
-        reader.readAsDataURL(file)
+  const revokePreviewUrl = React.useCallback((fieldName?: "logo" | "appIcon") => {
+    const fields: ("logo" | "appIcon")[] = fieldName ? [fieldName] : ["logo", "appIcon"]
+    for (const f of fields) {
+      const existing = previewUrlsRef.current[f]
+      if (existing) {
+        URL.revokeObjectURL(existing)
+        delete previewUrlsRef.current[f]
       }
-    } catch {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const dataUrl = reader.result as string
-        form.setValue(fieldName, dataUrl, { shouldValidate: true, shouldDirty: true })
-        if (fieldName === "logo") setLogoError(false)
-        if (fieldName === "appIcon") setAppIconError(false)
-        toast.success(t("form.uploadSuccess"))
-      }
-      reader.onerror = () => {
-        toast.error(t("form.uploadError"))
-      }
-      reader.readAsDataURL(file)
-    } finally {
-      setUploadingField(null)
     }
+  }, [])
+
+  React.useEffect(() => {
+    return () => {
+      revokePreviewUrl()
+    }
+  }, [revokePreviewUrl])
+
+  const processFile = (file: File, fieldName: "logo" | "appIcon") => {
+    const allowedExtensions = [".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico"]
+    const dotIndex = file.name.lastIndexOf(".")
+    const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : ""
+
+    if (!allowedExtensions.includes(ext)) {
+      toast.error(t("form.uploadError"))
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t("form.uploadError"))
+      return
+    }
+
+    revokePreviewUrl(fieldName)
+    const objectUrl = URL.createObjectURL(file)
+    previewUrlsRef.current[fieldName] = objectUrl
+    setPendingFiles((prev) => ({ ...prev, [fieldName]: file }))
+    form.setValue(fieldName, objectUrl, { shouldValidate: true, shouldDirty: true })
+    if (fieldName === "logo") setLogoError(false)
+    if (fieldName === "appIcon") setAppIconError(false)
   }
 
   const handleFileUpload = (
@@ -196,13 +190,17 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
   }
 
   React.useEffect(() => {
+    revokePreviewUrl()
+    setPendingFiles({})
+    setLogoError(false)
+    setAppIconError(false)
     if (initialData) {
       form.reset({
         id: initialData.code || initialData.id,
         name: initialData.name,
         domain: initialData.domain,
-        logo: initialData.logo || "/logo-le-full.svg",
-        appIcon: initialData.appIcon || "/logo-le.svg",
+        logo: initialData.logo || "",
+        appIcon: initialData.appIcon || "",
         color: initialData.color || "blue",
         enableLoginOtp: initialData.enableLoginOtp ?? false,
       })
@@ -211,13 +209,15 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         id: "",
         name: "",
         domain: "",
-        logo: "/logo-le-full.svg",
-        appIcon: "/logo-le.svg",
+        logo: "",
+        appIcon: "",
         color: "blue",
         enableLoginOtp: false,
       })
     }
-  }, [initialData, form])
+  }, [initialData, form, revokePreviewUrl])
+
+  const isBusy = Boolean(isLoading || isUploading)
 
   const handleSubmit = async (values: ProjectFormValues) => {
     if (!initialData) {
@@ -232,11 +232,56 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         return
       }
     }
+
     const enteredCode = values.id?.trim().toLowerCase() || ""
+    const projectCode =
+      initialData?.code || enteredCode || (values.domain ? values.domain.split(".")[0] : "")
+
+    let finalLogo = values.logo || ""
+    let finalAppIcon = values.appIcon || ""
+
+    if (pendingFiles.logo || pendingFiles.appIcon) {
+      setIsUploading(true)
+      try {
+        if (pendingFiles.logo) {
+          setUploadingField("logo")
+          const formData = new FormData()
+          formData.append("file", pendingFiles.logo)
+          formData.append("type", "logo")
+          if (projectCode) formData.append("projectCode", projectCode)
+          const res = await uploadProjectAsset(formData)
+          if (!res.success || !res.url) {
+            toast.error(res.message || t("form.uploadError"))
+            return
+          }
+          finalLogo = res.url
+        }
+
+        if (pendingFiles.appIcon) {
+          setUploadingField("appIcon")
+          const formData = new FormData()
+          formData.append("file", pendingFiles.appIcon)
+          formData.append("type", "appIcon")
+          if (projectCode) formData.append("projectCode", projectCode)
+          const res = await uploadProjectAsset(formData)
+          if (!res.success || !res.url) {
+            toast.error(res.message || t("form.uploadError"))
+            return
+          }
+          finalAppIcon = res.url
+        }
+      } finally {
+        setUploadingField(null)
+        setIsUploading(false)
+      }
+    }
+
     onSubmit({
       ...values,
+      logo: finalLogo,
+      appIcon: finalAppIcon,
       color: values.color || "blue",
-      code: initialData?.code || enteredCode || (values.domain ? values.domain.split(".")[0] : ""),
+      code: projectCode,
       id: initialData?.id || enteredCode || "",
       actionData: initialData ? "EDIT" : "ADD",
     })
@@ -357,9 +402,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
               name="logo"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-medium">
-                    {t("form.logo")} <span className="text-destructive">*</span>
-                  </FormLabel>
+                  <FormLabel className="text-xs font-medium">{t("form.logo")}</FormLabel>
                   <FormControl>
                     <div
                       className="border border-dashed border-border/80 rounded-lg p-3 bg-muted/20 hover:bg-muted/30 transition-colors flex flex-col items-center justify-between min-h-[142px] text-center"
@@ -372,7 +415,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                         accept=".png,.jpg,.jpeg,.svg,.webp,.ico"
                         className="hidden"
                         onChange={(e) => handleFileUpload(e, "logo")}
-                        disabled={uploadingField === "logo" || isLoading}
+                        disabled={isBusy}
                       />
                       <div className="flex-1 flex flex-col items-center justify-center py-1.5 w-full">
                         {field.value ? (
@@ -392,12 +435,14 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                               {logoError && (
                                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   <ImageIcon className="h-4 w-4 opacity-50" />
-                                  <span className="truncate max-w-[180px]">{field.value}</span>
+                                  <span className="truncate max-w-[180px]">
+                                    {pendingFiles.logo?.name || field.value}
+                                  </span>
                                 </div>
                               )}
                             </div>
                             <span className="text-[11px] text-muted-foreground truncate max-w-[210px] mt-1.5 font-mono">
-                              {field.value}
+                              {pendingFiles.logo?.name || field.value}
                             </span>
                           </div>
                         ) : (
@@ -414,7 +459,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                           size="sm"
                           className="w-full h-8 text-xs cursor-pointer shadow-2xs"
                           onClick={() => logoInputRef.current?.click()}
-                          disabled={uploadingField === "logo" || isLoading}
+                          disabled={isBusy}
                         >
                           {uploadingField === "logo" ? (
                             <>
@@ -441,9 +486,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
               name="appIcon"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-medium">
-                    {t("form.appIcon")} <span className="text-destructive">*</span>
-                  </FormLabel>
+                  <FormLabel className="text-xs font-medium">{t("form.appIcon")}</FormLabel>
                   <FormControl>
                     <div
                       className="border border-dashed border-border/80 rounded-lg p-3 bg-muted/20 hover:bg-muted/30 transition-colors flex flex-col items-center justify-between min-h-[142px] text-center"
@@ -456,7 +499,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                         accept=".png,.jpg,.jpeg,.svg,.webp,.ico"
                         className="hidden"
                         onChange={(e) => handleFileUpload(e, "appIcon")}
-                        disabled={uploadingField === "appIcon" || isLoading}
+                        disabled={isBusy}
                       />
                       <div className="flex-1 flex flex-col items-center justify-center py-1.5 w-full">
                         {field.value ? (
@@ -473,12 +516,14 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                               {appIconError && (
                                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   <ImageIcon className="h-4 w-4 opacity-50" />
-                                  <span className="truncate max-w-[180px]">{field.value}</span>
+                                  <span className="truncate max-w-[180px]">
+                                    {pendingFiles.appIcon?.name || field.value}
+                                  </span>
                                 </div>
                               )}
                             </div>
                             <span className="text-[11px] text-muted-foreground truncate max-w-[210px] mt-1.5 font-mono">
-                              {field.value}
+                              {pendingFiles.appIcon?.name || field.value}
                             </span>
                           </div>
                         ) : (
@@ -495,7 +540,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                           size="sm"
                           className="w-full h-8 text-xs cursor-pointer shadow-2xs"
                           onClick={() => appIconInputRef.current?.click()}
-                          disabled={uploadingField === "appIcon" || isLoading}
+                          disabled={isBusy}
                         >
                           {uploadingField === "appIcon" ? (
                             <>
@@ -518,6 +563,11 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
             />
           </div>
 
+          <div className="flex items-center gap-2 rounded-lg border border-border/80 px-3 py-2.5 bg-muted/20 shadow-2xs text-xs text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>{t("form.supportedFormats")}</span>
+          </div>
+
           <FormField
             control={form.control}
             name="enableLoginOtp"
@@ -535,7 +585,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                   <Switch
                     checked={field.value}
                     onCheckedChange={field.onChange}
-                    disabled={isLoading}
+                    disabled={isBusy}
                     className="cursor-pointer"
                   />
                 </FormControl>
@@ -550,7 +600,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
             variant="outline"
             size="sm"
             onClick={onCancel}
-            disabled={isLoading}
+            disabled={isBusy}
             className="cursor-pointer h-9 px-4 text-xs shadow-2xs"
           >
             {t("form.cancel")}
@@ -558,10 +608,10 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
           <Button
             type="submit"
             size="sm"
-            disabled={isLoading}
+            disabled={isBusy}
             className="cursor-pointer h-9 px-4 text-xs font-medium shadow-2xs"
           >
-            {isLoading ? t("form.saving") : t("form.save")}
+            {isUploading ? t("form.uploading") : isLoading ? t("form.saving") : t("form.save")}
           </Button>
         </div>
       </form>

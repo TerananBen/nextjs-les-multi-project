@@ -156,21 +156,22 @@ export default async function proxy(request: NextRequest) {
     return applyProjectCookie(NextResponse.redirect(redirectUrl))
   }
 
-  // Helper for login redirect
+  // Helper for login redirect (directly to Keycloak SSO login endpoint)
   const makeLoginRedirect = () => {
     const locale = getValidLocale(pathname)
     const targetSlug = resolveProjectSlug(projectId) || DEFAULT_PROJECT || "nb32-nbiot"
     const targetHost = normalizeHostWithProject(rawHost, targetSlug)
     const proto = isLocalhost ? "http" : process.env.USING_HTTPS === "true" ? "https" : "http"
-    const loginUrl = new URL(`/${locale}/login`, `${proto}://${targetHost}`)
+    const loginUrl = new URL("/api/auth/login", `${proto}://${targetHost}`)
+    loginUrl.searchParams.set("locale", locale)
     if (pathname && !pathname.includes("/login")) {
       loginUrl.searchParams.set("returnUrl", pathname)
     }
     return applyProjectCookie(NextResponse.redirect(loginUrl))
   }
 
-  // ── Public pages check (Login, Unauthorized & Status) ──
-  const isLoginPage = pathname.includes("/login")
+  // ── Public pages check (Unauthorized & Status) ──
+  const isLoginPage = pathname === "/login" || pathname.endsWith("/login")
   const isUnauthorizedPage = pathname.includes("/unauthorized")
   const isStatusPage = pathname === "/status" || pathname.endsWith("/status")
 
@@ -220,7 +221,7 @@ export default async function proxy(request: NextRequest) {
         }
       }
     }
-    return applyProjectCookie(intlMiddleware(request))
+    return makeLoginRedirect()
   }
 
   // ── JWT Auth check ─────────────────────────────────────

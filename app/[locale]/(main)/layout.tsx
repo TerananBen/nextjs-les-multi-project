@@ -7,6 +7,7 @@ import { getProjectConfig, getUserProjectIds } from "@/lib/project"
 import { getProjectById } from "@/config/projects"
 import { getProjectsList } from "@/app/actions/project-management"
 import { TokenRefresher } from "@/components/common/token-refresher"
+import packageJson from "@/package.json"
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
   const menuItems = await getAuthorizedMenu()
@@ -65,7 +66,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         : user?.userName || "User",
     email: user?.userName || "",
     role: user?.userRole,
-    avatar: "/avatars/user-avatar.svg",
+    avatar: user?.avatar || "/avatars/user-avatar.svg",
   }
 
   return (
@@ -83,6 +84,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         menuItems={menuItems}
         user={sidebarUser}
         sidebarLogo={projectConfig.logo}
+        projectName={projectConfig.name}
       />
       <PermissionProvider initialPermissions={menuItems} isSuperAdmin={isSuperAdmin}>
         <SidebarInset className="overflow-hidden">
@@ -90,6 +92,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
             currentProjectId={projectConfig.code || projectConfig.id}
             projects={projectList}
             user={sidebarUser}
+            appVersion={(process.env.APP_VERSION || packageJson.version || "").trim()}
           />
           <div className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">{children}</div>

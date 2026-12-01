@@ -12,9 +12,15 @@ interface SiteHeaderProps {
   currentProjectId?: string
   projects?: ProjectOption[]
   user?: NavUserProps["user"]
+  appVersion?: string
 }
 
-export function SiteHeader({ currentProjectId = "", projects = [], user }: SiteHeaderProps) {
+export function SiteHeader({
+  currentProjectId = "",
+  projects = [],
+  user,
+  appVersion,
+}: SiteHeaderProps) {
   return (
     <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear md:rounded-t-xl group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
       <div className="flex w-full items-center gap-1 px-4 lg:gap-2 lg:px-6">
@@ -30,7 +36,7 @@ export function SiteHeader({ currentProjectId = "", projects = [], user }: SiteH
           {user && (
             <>
               <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-              <NavUser user={user} />
+              <NavUser user={user} appVersion={appVersion} />
             </>
           )}
         </div>

@@ -29,6 +29,7 @@
     "label": "Switch Language"
   },
   "Sidebar": {
+    "noLogo": "No-Logo",
     "groups": {
       "streetLight": "Street Light",
       "controlEdit": "Control & Edit",
@@ -148,7 +149,8 @@
   },
   "UserMenu": {
     "account": "Account",
-    "logout": "Log out"
+    "logout": "Log out",
+    "version": "Version"
   },
   "Alerts": {
     "title": "Alerts",
@@ -315,6 +317,11 @@
       "currentPasswordPlaceholder": "Enter current password to save",
       "confirmNewPassword": "Confirm New Password",
       "profileHeader": "Edit Profile",
+      "avatar": "Profile Picture",
+      "uploadAvatar": "Upload Photo",
+      "changeAvatar": "Change Photo",
+      "avatarFormats": "Supported: .png, .jpg, .jpeg, .webp (Max 5MB)",
+      "avatarInvalidFile": "Invalid file. Only .png, .jpg, .jpeg, .webp up to 5MB are allowed",
       "profileDescription": "Update your personal information. You must enter your current password to save changes.",
       "generalTab": "General",
       "securityTab": "Security",
@@ -1410,7 +1417,6 @@
       "enableLoginOtp": "Enable Email OTP (Login)",
       "enableLoginOtpDesc": "Require users in this project to verify an email OTP code when logging in (Browser - Conditional Email OTP)",
       "logo": "Sidebar Logo",
-      "logoPlaceholder": "/logo-le-full.svg",
       "appIcon": "Browser Tab Icon (Favicon)",
       "appIconPlaceholder": "/logo-le.svg",
       "previewHeader": "Visual Preview",
@@ -1420,7 +1426,7 @@
       "changeImage": "Change Image",
       "resetDefault": "Use Default",
       "dragOrClick": "Click to upload file",
-      "supportedFormats": "SVG, PNG, JPG, WEBP (max 5MB)",
+      "supportedFormats": "Supported: .png, .jpg, .jpeg, .svg, .webp, .ico (Max 5MB)",
       "uploading": "Uploading...",
       "uploadSuccess": "Image uploaded successfully",
       "uploadError": "Failed to upload image",

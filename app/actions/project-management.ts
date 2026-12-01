@@ -1,7 +1,5 @@
 "use server"
 
-import fs from "fs"
-import path from "path"
 import { randomUUID } from "crypto"
 import {
   registerProject,
@@ -11,7 +9,7 @@ import {
   resolveProjectUuid,
 } from "@/config/projects"
 import type { ProjectConfig, ColorPreset, NestProjectRaw } from "@/config/projects"
-import { fetchNestJs } from "@/lib/nestjs"
+import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
 
 export async function getProjectsList(): Promise<ProjectConfig[]> {
   // Fetch directly from Backend API
@@ -74,8 +72,8 @@ export async function saveProject(
           ? payload.domain.split(".")[0]
           : "project"
   const domain = payload.domain?.trim() || `${code}.localhost`
-  const logo = payload.logo.trim() || "/logo-le-full.svg"
-  const appIcon = payload.appIcon.trim() || "/logo-le.svg"
+  const logo = (payload.logo || "").trim()
+  const appIcon = (payload.appIcon || "").trim()
   const color = payload.color || "blue"
   const enableLoginOtp = Boolean(payload.enableLoginOtp)
 
@@ -200,48 +198,77 @@ export async function deleteProject(id: string): Promise<{ result: boolean; mess
   return { result: false, message: "Failed to delete project from backend" }
 }
 
+interface UploadAssetApiResponse {
+  result?: boolean
+  success?: boolean
+  url?: string
+  dataReturn?: string
+  data?: {
+    url?: string
+  }
+  message?: string
+}
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico"])
+const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024
+
 export async function uploadProjectAsset(
   formData: FormData
 ): Promise<{ success: boolean; url?: string; message?: string }> {
   try {
     const file = formData.get("file") as File | null
-    const assetType = (formData.get("type") as string) || "asset"
+    const assetType = String(formData.get("type") || "asset")
+    const projectCode = String(formData.get("projectCode") || "").trim()
 
     if (!file) {
       return { success: false, message: "No file provided" }
     }
 
-    const allowedExtensions = [".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico"]
     const originalName = file.name || "image.png"
-    const ext = path.extname(originalName).toLowerCase() || ".png"
+    const dotIndex = originalName.lastIndexOf(".")
+    const ext = dotIndex >= 0 ? originalName.slice(dotIndex).toLowerCase() : ".png"
 
-    if (!allowedExtensions.includes(ext)) {
+    if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
       return {
         success: false,
         message: "Unsupported file format. Please upload PNG, JPG, SVG, WEBP, or ICO.",
       }
     }
 
-    // Limit file size to 5MB
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
       return { success: false, message: "File size exceeds 5MB limit" }
     }
 
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "projects")
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true })
+    const cleanType = assetType.replace(/[^a-zA-Z0-9_-]/g, "") || "asset"
+    const outboundFormData = new FormData()
+    outboundFormData.append("file", file, originalName)
+    outboundFormData.append("type", cleanType)
+    if (projectCode) {
+      outboundFormData.append("projectCode", projectCode)
     }
 
-    const cleanType = assetType.replace(/[^a-zA-Z0-9_-]/g, "")
-    const filename = `${cleanType}_${Date.now()}${ext}`
-    const filePath = path.join(uploadDir, filename)
+    const res = await fetchNestJsDetailed<UploadAssetApiResponse>("/api/projects/upload-asset", {
+      method: "POST",
+      body: outboundFormData,
+      skipProject: true,
+    })
 
-    fs.writeFileSync(filePath, buffer)
+    if (!res.ok) {
+      return {
+        success: false,
+        message: res.message || `Upload failed (HTTP ${res.status})`,
+      }
+    }
 
-    return { success: true, url: `/uploads/projects/${filename}` }
+    const uploadedUrl = res.data?.url || res.data?.data?.url || res.data?.dataReturn
+    if (!uploadedUrl) {
+      return {
+        success: false,
+        message: res.data?.message || "Backend did not return uploaded file URL",
+      }
+    }
+
+    return { success: true, url: uploadedUrl }
   } catch (error) {
     console.error("Failed to upload project asset:", error)
     return { success: false, message: "Failed to upload file" }

@@ -1,5 +1,3 @@
-import fs from "fs"
-import path from "path"
 import { headers, cookies } from "next/headers"
 import { getTranslations } from "next-intl/server"
 import { AlertTriangle, RefreshCw } from "lucide-react"
@@ -26,45 +24,72 @@ export default async function UnauthorizedPage({ params }: UnauthorizedPageProps
   const { locale } = await params
   const t = await getTranslations({ locale })
 
-  // Read the SVG logo and make it dynamic/theme-aware (matching Keycloak brand logo)
-  const logoPath = path.join(process.cwd(), "public/logo-le-full.svg")
-  let logoSvg = ""
-  try {
-    logoSvg = fs.readFileSync(logoPath, "utf-8")
-    logoSvg = logoSvg
-      .replace(
-        '<svg width="550" height="80"',
-        '<svg class="w-full h-auto select-none text-slate-800 dark:text-slate-100 skyblue:text-sky-900 transition-colors duration-500"'
-      )
-      .replace(
-        'stroke="#cccccc" stroke-width="2"',
-        'stroke="currentColor" stroke-width="2" stroke-opacity="0.3"'
-      )
-      .replace(
-        'fill="white" font-family="Arial, sans-serif" font-weight="bold"',
-        'fill="currentColor" font-family="Arial, sans-serif" font-weight="bold"'
-      )
-      .replace(
-        'fill="white" font-family="Arial, sans-serif" font-weight="normal"',
-        'fill="currentColor" font-family="Arial, sans-serif" font-weight="normal"'
-      )
-  } catch {
-    logoSvg = ""
-  }
-
   const headerList = await headers()
   const rawHost = (headerList.get("x-forwarded-host") || headerList.get("host") || "")
     .split(",")[0]
     .trim()
+  const hostWithoutPort = rawHost.split(":")[0].toLowerCase()
+  const hostParts = hostWithoutPort.split(".")
+  const isLocal = hostWithoutPort.endsWith("localhost") || hostWithoutPort.startsWith("127.0.0.1")
+  const minParts = isLocal ? 1 : 2
+  const hostSubdomain =
+    hostParts.length > minParts &&
+      hostParts[0] &&
+      hostParts[0] !== "www" &&
+      hostParts[0] !== "localhost"
+      ? hostParts[0].replace(/_/g, "-")
+      : undefined
+
   const cookieStore = await cookies()
   const cookieProject = cookieStore.get("current_project")?.value
-  const slug = resolveProjectSlug(cookieProject) || DEFAULT_PROJECT || "nb32-nbiot"
-  const targetHost = normalizeHostWithProject(rawHost, slug)
-  const isLocal = rawHost.includes("localhost") || rawHost.includes("127.0.0.1")
+  const projectCode =
+    resolveProjectSlug(cookieProject || hostSubdomain) ||
+    hostSubdomain ||
+    DEFAULT_PROJECT
+  const targetHost = normalizeHostWithProject(rawHost, projectCode)
   const proto = isLocal ? "http" : "https"
   const restartLoginUrl = targetHost
     ? `${proto}://${targetHost}/api/auth/login?prompt=login&locale=${locale}`
     : `/api/auth/login?prompt=login&locale=${locale}`
+
+  // Fetch the SVG logo from SeaweedFS Filer without caching so overwritten files reflect immediately
+  const seaweedBaseUrl = (process.env.SEAWEEDFS_FILER_URL || "").replace(/\/+$/, "")
+  console.log("seaweedBaseUrl", seaweedBaseUrl);
+  let logoSvg = ""
+  if (seaweedBaseUrl) {
+    try {
+      const logoUrl = `${seaweedBaseUrl}/logo/${encodeURIComponent(projectCode)}/logo-full.svg`
+      console.log("logoUrl", logoUrl);
+      const res = await fetch(logoUrl, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      })
+      if (res.ok) {
+        const rawSvg = await res.text()
+        if (rawSvg.includes("<svg")) {
+          logoSvg = rawSvg
+            .replace(
+              '<svg width="550" height="80"',
+              '<svg class="w-full h-auto select-none text-slate-800 dark:text-slate-100 skyblue:text-sky-900 transition-colors duration-500"'
+            )
+            .replace(
+              'stroke="#cccccc" stroke-width="2"',
+              'stroke="currentColor" stroke-width="2" stroke-opacity="0.3"'
+            )
+            .replace(
+              'fill="white" font-family="Arial, sans-serif" font-weight="bold"',
+              'fill="currentColor" font-family="Arial, sans-serif" font-weight="bold"'
+            )
+            .replace(
+              'fill="white" font-family="Arial, sans-serif" font-weight="normal"',
+              'fill="currentColor" font-family="Arial, sans-serif" font-weight="normal"'
+            )
+        }
+      }
+    } catch {
+      logoSvg = ""
+    }
+  }
 
   return (
     <div className="min-h-svh w-full flex flex-col items-center justify-center p-4 md:p-8 relative transition-colors duration-500 bg-background text-foreground overflow-hidden select-none">

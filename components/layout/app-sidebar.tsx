@@ -352,12 +352,24 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
     role?: string
   }
   sidebarLogo?: string
+  projectName?: string
 }
 
-export function AppSidebar({ menuItems = [], user, sidebarLogo, ...props }: AppSidebarProps) {
+export function AppSidebar({
+  menuItems = [],
+  user,
+  sidebarLogo,
+  projectName,
+  ...props
+}: AppSidebarProps) {
   const pathname = usePathname()
   const t = useTranslations("Sidebar")
-  const [svgContent, setSvgContent] = React.useState<string>("")
+  const [svgState, setSvgState] = React.useState<{ url: string; content: string; error: boolean }>({
+    url: "",
+    content: "",
+    error: false,
+  })
+  const [imgErrorUrl, setImgErrorUrl] = React.useState<string>("")
 
   // Open / Collapse state per menu group
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>(() => {
@@ -411,34 +423,53 @@ export function AppSidebar({ menuItems = [], user, sidebarLogo, ...props }: AppS
     })
   }, [])
 
+  const trimmedLogo = (sidebarLogo || "").trim()
+  const isSvgLogo = Boolean(trimmedLogo) && trimmedLogo.split("?")[0].toLowerCase().endsWith(".svg")
+
   React.useEffect(() => {
-    const logoUrl = sidebarLogo || "/logo-le-full.svg"
-    if (logoUrl.endsWith(".svg")) {
-      fetch(logoUrl)
-        .then((res) => res.text())
-        .then((text) => {
-          const processed = text
-            .replace(
-              '<svg width="550" height="80"',
-              '<svg class="h-10 w-auto select-none text-sidebar-foreground transition-colors duration-500"'
-            )
-            .replace(
-              'stroke="#cccccc" stroke-width="2"',
-              'stroke="currentColor" stroke-width="2" stroke-opacity="0.3"'
-            )
-            .replace(
-              'fill="white" font-family="Arial, sans-serif" font-weight="bold"',
-              'fill="currentColor" font-family="Arial, sans-serif" font-weight="bold"'
-            )
-            .replace(
-              'fill="white" font-family="Arial, sans-serif" font-weight="normal"',
-              'fill="currentColor" font-family="Arial, sans-serif" font-weight="normal"'
-            )
-          setSvgContent(processed)
-        })
-        .catch((err) => console.error("Error loading sidebar logo:", err))
+    if (!isSvgLogo) return
+    let cancelled = false
+    fetch(trimmedLogo)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.text()
+      })
+      .then((text) => {
+        if (cancelled) return
+        const processed = text
+          .replace(
+            '<svg width="550" height="80"',
+            '<svg class="h-10 w-auto select-none text-sidebar-foreground transition-colors duration-500"'
+          )
+          .replace(
+            'stroke="#cccccc" stroke-width="2"',
+            'stroke="currentColor" stroke-width="2" stroke-opacity="0.3"'
+          )
+          .replace(
+            'fill="white" font-family="Arial, sans-serif" font-weight="bold"',
+            'fill="currentColor" font-family="Arial, sans-serif" font-weight="bold"'
+          )
+          .replace(
+            'fill="white" font-family="Arial, sans-serif" font-weight="normal"',
+            'fill="currentColor" font-family="Arial, sans-serif" font-weight="normal"'
+          )
+        setSvgState({ url: trimmedLogo, content: processed, error: false })
+      })
+      .catch((err) => {
+        console.error("Error loading sidebar logo:", err)
+        if (!cancelled) {
+          setSvgState({ url: trimmedLogo, content: "", error: true })
+        }
+      })
+    return () => {
+      cancelled = true
     }
-  }, [sidebarLogo])
+  }, [isSvgLogo, trimmedLogo])
+
+  const svgContent = isSvgLogo && svgState.url === trimmedLogo ? svgState.content : ""
+  const svgFailed = isSvgLogo && svgState.url === trimmedLogo && svgState.error
+  const imgFailed = Boolean(trimmedLogo) && !isSvgLogo && imgErrorUrl === trimmedLogo
+  const showLogoFallback = !trimmedLogo || svgFailed || imgFailed
 
   const isSuperAdmin = React.useMemo(() => {
     const roleLower = (user?.role || "").toLowerCase()
@@ -505,9 +536,18 @@ export function AppSidebar({ menuItems = [], user, sidebarLogo, ...props }: AppS
       <SidebarHeader className="flex items-center justify-center py-4 z-20">
         {/* Logo Area */}
         <div className="flex flex-col items-center w-full px-4">
-          {sidebarLogo && !sidebarLogo.endsWith(".svg") ? (
+          {showLogoFallback ? (
+            <div className="flex h-10 w-full max-w-[200px] items-center justify-center rounded-md border border-dashed border-sidebar-border bg-sidebar-accent/30 text-xs font-medium text-muted-foreground select-none">
+              {t.has("noLogo") ? t("noLogo") : "No-Logo"}
+            </div>
+          ) : !isSvgLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={sidebarLogo} alt="L&E" className="h-10 object-contain" />
+            <img
+              src={trimmedLogo}
+              alt={projectName || "Logo"}
+              className="h-10 object-contain"
+              onError={() => setImgErrorUrl(trimmedLogo)}
+            />
           ) : svgContent ? (
             <div
               className="flex flex-col items-center justify-center text-center"

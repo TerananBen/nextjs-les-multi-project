@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -19,9 +20,12 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { Check, Eye, EyeOff, Loader2 } from "lucide-react"
+import { Check, Eye, EyeOff, Loader2, Upload, X } from "lucide-react"
 import { updatePersonalProfile, UpdatePersonalProfileParams } from "@/app/actions/personal"
 import { cn } from "@/lib/utils"
+
+const ALLOWED_AVATAR_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"]
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024
 
 const createFormSchema = (t: ReturnType<typeof useTranslations>) =>
   z
@@ -114,6 +118,66 @@ export function ProfileDialog({ open, onOpenChange, user }: ProfileDialogProps) 
   const [showCurrentPassword, setShowCurrentPassword] = React.useState(false)
   const [showNewPassword, setShowNewPassword] = React.useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false)
+  const [pendingAvatarFile, setPendingAvatarFile] = React.useState<File | null>(null)
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = React.useState<string>("")
+  const avatarInputRef = React.useRef<HTMLInputElement>(null)
+  const previewUrlRef = React.useRef<string>("")
+
+  const revokeAvatarPreview = React.useCallback(() => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+      previewUrlRef.current = ""
+    }
+  }, [])
+
+  React.useEffect(() => {
+    return () => {
+      revokeAvatarPreview()
+    }
+  }, [revokeAvatarPreview])
+
+  const tSafe = React.useCallback(
+    (key: string, fallback: string) => (t.has(key) ? t(key) : fallback),
+    [t]
+  )
+
+  const handleAvatarFileSelect = (file: File) => {
+    const dotIndex = file.name.lastIndexOf(".")
+    const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : ""
+    if (!ALLOWED_AVATAR_EXTENSIONS.includes(ext) || file.size > MAX_AVATAR_SIZE_BYTES) {
+      toast.error(
+        tSafe("form.avatarInvalidFile", "รองรับเฉพาะไฟล์ .png, .jpg, .jpeg, .webp และขนาดไม่เกิน 5MB")
+      )
+      return
+    }
+    revokeAvatarPreview()
+    const objectUrl = URL.createObjectURL(file)
+    previewUrlRef.current = objectUrl
+    setAvatarPreviewUrl(objectUrl)
+    setPendingAvatarFile(file)
+  }
+
+  const handleAvatarInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      handleAvatarFileSelect(file)
+    }
+    e.target.value = ""
+  }
+
+  const handleClearPendingAvatar = () => {
+    revokeAvatarPreview()
+    setAvatarPreviewUrl("")
+    setPendingAvatarFile(null)
+  }
+
+  const getInitials = (name: string) => {
+    const parts = name.trim().split(/\s+/)
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase()
+    }
+    return name.slice(0, 2).toUpperCase() || "U"
+  }
 
   const formSchema = React.useMemo(() => createFormSchema(t), [t])
 
@@ -151,8 +215,11 @@ export function ProfileDialog({ open, onOpenChange, user }: ProfileDialogProps) 
       setShowCurrentPassword(false)
       setShowNewPassword(false)
       setShowConfirmPassword(false)
+      revokeAvatarPreview()
+      setAvatarPreviewUrl("")
+      setPendingAvatarFile(null)
     }
-  }, [open, user, form])
+  }, [open, user, form, revokeAvatarPreview])
 
   async function onSubmit(data: ProfileFormValues) {
     setIsLoading(true)
@@ -165,7 +232,13 @@ export function ProfileDialog({ open, onOpenChange, user }: ProfileDialogProps) 
         userId: user?.userId,
       }
 
-      const res = await updatePersonalProfile(payload)
+      let avatarFormData: FormData | undefined
+      if (pendingAvatarFile) {
+        avatarFormData = new FormData()
+        avatarFormData.append("file", pendingAvatarFile)
+      }
+
+      const res = await updatePersonalProfile(payload, avatarFormData)
       if (res.result) {
         toast.success(res.message || t("messages.successUpdate"))
         onOpenChange(false)
@@ -213,6 +286,69 @@ export function ProfileDialog({ open, onOpenChange, user }: ProfileDialogProps) 
             className="flex flex-col flex-1 overflow-hidden"
           >
             <div className="px-6 py-4 space-y-4 overflow-y-auto flex-1 max-h-[calc(85vh-130px)]">
+              {/* 0. Profile Avatar Upload */}
+              <div className="flex items-center gap-4 rounded-lg border border-border/80 bg-muted/20 p-3 shadow-2xs">
+                <Avatar className="h-16 w-16 rounded-full border border-border shrink-0">
+                  <AvatarImage
+                    src={avatarPreviewUrl || user?.avatar}
+                    alt={user?.name || "Profile"}
+                    className="object-cover"
+                  />
+                  <AvatarFallback className="text-base font-semibold">
+                    {getInitials(user?.name || user?.userName || "U")}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="text-xs font-medium text-foreground">
+                    {tSafe("form.avatar", "รูปโปรไฟล์")}
+                  </div>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp"
+                    className="hidden"
+                    onChange={handleAvatarInputChange}
+                    disabled={isLoading}
+                  />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={isLoading}
+                      className="h-8 px-3 text-xs cursor-pointer shadow-2xs"
+                    >
+                      <Upload className="h-3.5 w-3.5 mr-1.5" />
+                      {avatarPreviewUrl ||
+                      (user?.avatar && user.avatar !== "/avatars/user-avatar.svg")
+                        ? tSafe("form.changeAvatar", "เปลี่ยนรูปโปรไฟล์")
+                        : tSafe("form.uploadAvatar", "อัปโหลดรูปโปรไฟล์")}
+                    </Button>
+                    {pendingAvatarFile && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={handleClearPendingAvatar}
+                        disabled={isLoading}
+                        className="h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {pendingAvatarFile
+                      ? pendingAvatarFile.name
+                      : tSafe(
+                          "form.avatarFormats",
+                          "รองรับไฟล์ .png, .jpg, .jpeg, .webp (ขนาดไม่เกิน 5MB)"
+                        )}
+                  </p>
+                </div>
+              </div>
+
               {/* 1. First Name & 2. Last Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField

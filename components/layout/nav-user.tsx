@@ -30,13 +30,21 @@ export interface NavUserProps {
     lastName?: string
     userName?: string
   }
+  appVersion?: string
 }
 
-export function NavUser({ user }: NavUserProps) {
+export function NavUser({ user, appVersion }: NavUserProps) {
   const t = useTranslations("UserMenu")
   const [isProfileOpen, setIsProfileOpen] = React.useState(false)
 
   if (!user) return null
+
+  const cleanVersion = (appVersion || "").trim()
+  const formattedVersion = cleanVersion
+    ? /^v/i.test(cleanVersion)
+      ? cleanVersion
+      : `v${cleanVersion}`
+    : ""
 
   const getInitials = (name: string) => {
     const parts = name.trim().split(/\s+/)
@@ -89,6 +97,15 @@ export function NavUser({ user }: NavUserProps) {
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {formattedVersion && (
+            <>
+              <div className="flex items-center justify-between px-2 py-1.5 text-xs text-muted-foreground select-none">
+                <span>{t.has("version") ? t("version") : "Version"}</span>
+                <span className="font-mono">{formattedVersion}</span>
+              </div>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuGroup>
             <DropdownMenuItem
               className="cursor-pointer flex items-center gap-2 w-full"

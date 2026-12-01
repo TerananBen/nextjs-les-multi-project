@@ -29,6 +29,7 @@
     "label": "เปลี่ยนภาษา"
   },
   "Sidebar": {
+    "noLogo": "No-Logo",
     "groups": {
       "streetLight": "โคมไฟถนน",
       "controlEdit": "ควบคุมและแก้ไข",
@@ -148,7 +149,8 @@
   },
   "UserMenu": {
     "account": "บัญชีผู้ใช้",
-    "logout": "ออกจากระบบ"
+    "logout": "ออกจากระบบ",
+    "version": "เวอร์ชัน"
   },
   "Alerts": {
     "title": "การแจ้งเตือน",
@@ -315,6 +317,11 @@
       "currentPasswordPlaceholder": "กรอกรหัสผ่านเพื่อยืนยัน",
       "confirmNewPassword": "ยืนยันรหัสผ่านใหม่",
       "profileHeader": "แก้ไขโปรไฟล์",
+      "avatar": "รูปโปรไฟล์",
+      "uploadAvatar": "อัปโหลดรูปโปรไฟล์",
+      "changeAvatar": "เปลี่ยนรูปโปรไฟล์",
+      "avatarFormats": "รองรับไฟล์ .png, .jpg, .jpeg, .webp (ขนาดไม่เกิน 5MB)",
+      "avatarInvalidFile": "ไฟล์ไม่ถูกต้อง รองรับเฉพาะ .png, .jpg, .jpeg, .webp และขนาดไม่เกิน 5MB",
       "profileDescription": "อัปเดตข้อมูลส่วนตัวของคุณ คุณต้องกรอกรหัสผ่านปัจจุบันเพื่อบันทึกการเปลี่ยนแปลง",
       "generalTab": "ทั่วไป",
       "securityTab": "ความปลอดภัย",
@@ -1414,7 +1421,6 @@
       "enableLoginOtp": "เปิดใช้งาน Email OTP (เข้าสู่ระบบ)",
       "enableLoginOtpDesc": "บังคับให้ผู้ใช้ในโปรเจคนี้ยืนยันรหัส OTP ทางอีเมลเมื่อเข้าสู่ระบบ (Browser - Conditional Email OTP)",
       "logo": "โลโก้แถบด้านข้าง (Sidebar Logo)",
-      "logoPlaceholder": "/logo-le-full.svg",
       "appIcon": "ไอคอนแท็บเบราว์เซอร์ (Favicon)",
       "appIconPlaceholder": "/logo-le.svg",
       "previewHeader": "ตัวอย่างรูปภาพ",
@@ -1424,7 +1430,7 @@
       "changeImage": "เปลี่ยนรูปภาพ",
       "resetDefault": "ใช้ค่าเริ่มต้น",
       "dragOrClick": "คลิกเพื่ออัปโหลดไฟล์",
-      "supportedFormats": "รองรับ SVG, PNG, JPG, WEBP (ไม่เกิน 5MB)",
+      "supportedFormats": "รองรับไฟล์ .png, .jpg, .jpeg, .svg, .webp, .ico (ขนาดไม่เกิน 5MB)",
       "uploading": "กำลังอัปโหลด...",
       "uploadSuccess": "อัปโหลดรูปภาพสำเร็จ",
       "uploadError": "เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ",

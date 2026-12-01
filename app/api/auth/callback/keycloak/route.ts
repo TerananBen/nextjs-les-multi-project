@@ -94,9 +94,9 @@ export async function GET(request: NextRequest) {
   // Handle Keycloak error responses (e.g. user cancelled)
   if (error || !code) {
     console.warn(`[Keycloak Callback] Auth error or missing code: ${error} - ${errorDesc}`)
-    const loginRedirect = new URL(`/${targetLocale}/login`, request.url)
-    if (error) loginRedirect.searchParams.set("error", error)
-    return NextResponse.redirect(loginRedirect)
+    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, request.url)
+    if (error) errorRedirect.searchParams.set("error", error)
+    return NextResponse.redirect(errorRedirect)
   }
 
   // Retrieve PKCE verifier from cookie
@@ -110,9 +110,9 @@ export async function GET(request: NextRequest) {
 
   if (!authResult.success || !authResult.tokenData?.access_token) {
     console.error(`[Keycloak Callback] Token exchange failed: ${authResult.message}`)
-    const loginRedirect = new URL(`/${targetLocale}/login`, request.url)
-    loginRedirect.searchParams.set("error", "token_exchange_failed")
-    return NextResponse.redirect(loginRedirect)
+    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, request.url)
+    errorRedirect.searchParams.set("error", "token_exchange_failed")
+    return NextResponse.redirect(errorRedirect)
   }
 
   const { tokenData, payload } = authResult

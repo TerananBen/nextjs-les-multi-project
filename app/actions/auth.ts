@@ -367,6 +367,24 @@ export interface User {
   userRoleId: string
   userRole: string
   userName: string
+  avatar?: string
+}
+
+function resolveProfilePictureUrl(rawPicture?: string): string | undefined {
+  if (!rawPicture || !rawPicture.trim()) return undefined
+  const trimmed = rawPicture.trim()
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("data:")) {
+    return trimmed
+  }
+  if (trimmed.startsWith("/profile/") || trimmed.startsWith("profile/")) {
+    const relPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`
+    const rawBase = (process.env.SEAWEEDFS_PUBLIC_URL || process.env.SEAWEEDFS_FILER_URL || "")
+      .trim()
+      .replace(/\/+$/, "")
+      .replace(/\/logo$/i, "")
+    return rawBase ? `${rawBase}${relPath}` : relPath
+  }
+  return trimmed
 }
 
 export async function getCurrentUser(): Promise<User | null> {
@@ -391,6 +409,18 @@ export async function getCurrentUser(): Promise<User | null> {
     const extractedRoles = extractRolesFromPayload(payload, currentClientId)
     const roles = extractedRoles.join(", ") || "User"
 
+    const idToken = payload.picture ? null : await getIdToken(cookieStore)
+    const idPayload = idToken ? decodeJwtPayload(idToken) : null
+    const pictureClaim = payload.picture ?? idPayload?.picture
+    const rawPicture = Array.isArray(pictureClaim)
+      ? typeof pictureClaim[0] === "string"
+        ? pictureClaim[0]
+        : undefined
+      : typeof pictureClaim === "string"
+        ? pictureClaim
+        : undefined
+    const picture = resolveProfilePictureUrl(rawPicture)
+
     return {
       userId: payload.sub,
       firstName: payload.given_name || payload.name || payload.preferred_username || "User",
@@ -398,6 +428,7 @@ export async function getCurrentUser(): Promise<User | null> {
       userRoleId: String(payload.project_id || payload.tenant_id || currentProjId || "default"),
       userRole: roles,
       userName: payload.preferred_username || payload.email || "user",
+      avatar: picture,
     }
   }
 

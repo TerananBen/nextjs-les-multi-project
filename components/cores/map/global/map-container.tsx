@@ -108,15 +108,47 @@ function formatServiceData(text: string, t: (key: string) => string): string {
   return formatted
 }
 
-function getIconSizeForZoom(zoom: number) {
-  const size = 20 + (zoom - 10) * 5
-  return Math.max(10, Math.min(size, 80))
+const MIN_AUTO_ZOOM = 10
+const MAX_AUTO_ZOOM = 20
+const MIN_BASE_ICON_SIZE = 14
+const MAX_BASE_ICON_SIZE = 56
+const MIN_CLAMPED_ICON_SIZE = 12
+const MAX_CLAMPED_ICON_SIZE = 72
+
+const svgIconUrlCache = new Map<string, string>()
+
+const getCachedSvgIconUrl = (
+  color: MarkerColor,
+  badge: MarkerBadge,
+  provider: "google" | "leaflet"
+): string => {
+  const cacheKey = `${provider}:${color}:${badge ?? "none"}`
+  const cached = svgIconUrlCache.get(cacheKey)
+  if (cached) return cached
+  const url =
+    provider === "google" ? getGoogleMapsIconHtml(color, badge) : getLeafletIconUrl(color, badge)
+  svgIconUrlCache.set(cacheKey, url)
+  return url
+}
+
+const getIconSizeForZoom = (zoom: number, iconScale?: string): number => {
+  const normalized = Math.max(
+    0,
+    Math.min(1, (zoom - MIN_AUTO_ZOOM) / (MAX_AUTO_ZOOM - MIN_AUTO_ZOOM))
+  )
+  const baseSize =
+    MIN_BASE_ICON_SIZE + (MAX_BASE_ICON_SIZE - MIN_BASE_ICON_SIZE) * Math.pow(normalized, 1.35)
+  const parsedScale = Number.parseFloat(iconScale || "1")
+  const scale = Number.isFinite(parsedScale) && parsedScale > 0 ? parsedScale : 1
+  return Math.round(
+    Math.max(MIN_CLAMPED_ICON_SIZE, Math.min(baseSize * scale, MAX_CLAMPED_ICON_SIZE))
+  )
 }
 
 const customIconLeaflet = (color: MarkerColor, badge: MarkerBadge, size: number) =>
   L.divIcon({
     className: "custom-marker-svg",
-    html: `<img src="${getLeafletIconUrl(color, badge)}" style="width: ${size}px; height: ${size}px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));" />`,
+    html: `<img src="${getCachedSvgIconUrl(color, badge, "leaflet")}" class="w-full h-full drop-shadow-sm" />`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
     popupAnchor: [0, -size],
@@ -521,14 +553,18 @@ function GoogleMapComponent({
   const [selectedDevice, setSelectedDevice] = useState<LatLongData | null>(null)
   const [infoWindowKey, setInfoWindowKey] = useState(0)
 
-  const onLoad = useCallback((map: google.maps.Map) => {
-    setMap(map)
+  const onLoad = useCallback((mapInstance: google.maps.Map) => {
+    setMap(mapInstance)
+    const currentMapZoom = mapInstance.getZoom()
+    if (typeof currentMapZoom === "number") {
+      setZoom(currentMapZoom)
+    }
   }, [])
 
   const onZoomChanged = useCallback(() => {
     if (!map) return
     const z = map.getZoom()
-    if (z) setZoom(z)
+    if (typeof z === "number") setZoom(z)
   }, [map])
 
   const onUnmount = useCallback(() => setMap(null), [])
@@ -542,14 +578,22 @@ function GoogleMapComponent({
     setInfoWindowKey((prev) => prev + 1)
   }, [])
 
+  const iconSize = useMemo(() => getIconSizeForZoom(zoom, iconScale), [zoom, iconScale])
+
+  const googleIconMetrics = useMemo(() => {
+    if (!isLoaded || typeof window === "undefined" || !window.google?.maps) return null
+    return {
+      scaledSize: new window.google.maps.Size(iconSize, iconSize),
+      anchor: new window.google.maps.Point(iconSize / 2, iconSize),
+    }
+  }, [isLoaded, iconSize])
+
   if (!isLoaded)
     return (
       <div className="h-full w-full flex items-center justify-center">
         <Loader2 className="animate-spin text-muted-foreground" />
       </div>
     )
-
-  const iconSize = getIconSizeForZoom(zoom) * parseFloat(iconScale || "1")
 
   return (
     <GoogleMap
@@ -572,9 +616,9 @@ function GoogleMapComponent({
             key={`${markerKey}-${idx}`}
             position={{ lat: parseFloat(device.lat), lng: parseFloat(device.lng) }}
             icon={{
-              url: getGoogleMapsIconHtml(config.color, config.badge),
-              scaledSize: new window.google.maps.Size(iconSize, iconSize),
-              anchor: new window.google.maps.Point(iconSize / 2, iconSize),
+              url: getCachedSvgIconUrl(config.color, config.badge, "google"),
+              scaledSize: googleIconMetrics?.scaledSize,
+              anchor: googleIconMetrics?.anchor,
             }}
             onClick={() => handleMarkerClick(device)}
           />
@@ -614,8 +658,17 @@ function LeafletMapComponent({
   const canControl = hasControl || hasWritable
   const containerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
-  const markersRef = useRef<L.Marker[]>([])
+  const markersRef = useRef<{ marker: L.Marker; color: MarkerColor; badge: MarkerBadge }[]>([])
   const [currentZoom, setCurrentZoom] = useState(parseFloat(defaultZoom || "13"))
+  const iconSize = useMemo(
+    () => getIconSizeForZoom(currentZoom, iconScale),
+    [currentZoom, iconScale]
+  )
+  const iconSizeRef = useRef(iconSize)
+
+  useEffect(() => {
+    iconSizeRef.current = iconSize
+  }, [iconSize])
 
   useEffect(() => {
     if (!containerRef.current || mapInstanceRef.current) return
@@ -644,20 +697,20 @@ function LeafletMapComponent({
     }
   }, [offlineUrl, defaultLat, defaultLng, defaultZoom])
 
-  // Update Markers when Devices or Zoom changes
+  // Recreate markers only when devices or permission/translations change
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
 
-    markersRef.current.forEach((marker) => marker.remove())
+    markersRef.current.forEach(({ marker }) => marker.remove())
     markersRef.current = []
 
-    const iconSize = getIconSizeForZoom(currentZoom) * parseFloat(iconScale || "1")
+    const initialSize = iconSizeRef.current
 
     devices.forEach((device) => {
       if (!isValidGPS(device.lat, device.lng)) return
       const config = getMarkerConfig(device, t)
-      const markerIcon = customIconLeaflet(config.color, config.badge, iconSize)
+      const markerIcon = customIconLeaflet(config.color, config.badge, initialSize)
 
       const marker = L.marker([parseFloat(device.lat), parseFloat(device.lng)], {
         icon: markerIcon,
@@ -708,9 +761,16 @@ function LeafletMapComponent({
         }
       })
 
-      markersRef.current.push(marker)
+      markersRef.current.push({ marker, color: config.color, badge: config.badge })
     })
-  }, [devices, currentZoom, t, canControl, iconScale])
+  }, [devices, t, canControl])
+
+  // Smoothly update existing marker icon sizes when zoom or iconScale changes without closing popups
+  useEffect(() => {
+    markersRef.current.forEach(({ marker, color, badge }) => {
+      marker.setIcon(customIconLeaflet(color, badge, iconSize))
+    })
+  }, [iconSize])
 
   return <div ref={containerRef} className="h-full w-full z-0" />
 }

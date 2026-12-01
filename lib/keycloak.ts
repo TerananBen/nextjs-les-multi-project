@@ -19,6 +19,7 @@ export interface KeycloakJwtPayload {
   name?: string
   email?: string
   email_verified?: boolean
+  picture?: string | string[]
   realm_access?: {
     roles?: string[]
   }

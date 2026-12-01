@@ -26,8 +26,9 @@ export async function fetchNestJsDetailed<T>(
     const { skipAuth, skipProject, useServiceToken, ...fetchInit } = options
     const token = await getAuthToken()
 
+    const isFormData = typeof FormData !== "undefined" && fetchInit.body instanceof FormData
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...((fetchInit.headers as Record<string, string>) || {}),
     }
 

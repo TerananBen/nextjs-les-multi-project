@@ -755,6 +755,7 @@ export interface UpdatePersonalProfileParams {
   password_confirm: string
   password_new?: string
   userId?: string
+  picture?: string
 }
 
 export interface EditPersonalResponse {
@@ -764,10 +765,89 @@ export interface EditPersonalResponse {
   dataReturn: boolean
   message?: string
   requireRelogin?: boolean
+  avatarUrl?: string
+}
+
+interface UploadProfileAvatarApiResponse {
+  result?: boolean
+  success?: boolean
+  url?: string
+  path?: string
+  picture?: string
+  dataReturn?: string
+  data?: {
+    url?: string
+    path?: string
+    picture?: string
+  }
+  message?: string
+}
+
+const ALLOWED_AVATAR_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"])
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024
+
+async function uploadProfileAvatarToBackend(
+  userId: string,
+  file: File
+): Promise<{ success: boolean; url?: string; path?: string; message?: string }> {
+  const originalName = file.name || "avatar.png"
+  const dotIndex = originalName.lastIndexOf(".")
+  const ext = dotIndex >= 0 ? originalName.slice(dotIndex).toLowerCase() : ""
+
+  if (!ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
+    return {
+      success: false,
+      message: "รองรับเฉพาะไฟล์ .png, .jpg, .jpeg, .webp เท่านั้น",
+    }
+  }
+
+  if (file.size > MAX_AVATAR_SIZE_BYTES) {
+    return {
+      success: false,
+      message: "ขนาดไฟล์รูปโปรไฟล์ต้องไม่เกิน 5MB",
+    }
+  }
+
+  const outboundFormData = new FormData()
+  outboundFormData.append("file", file, originalName)
+
+  const res = await fetchNestJsDetailed<UploadProfileAvatarApiResponse>(
+    `/api/users/${encodeURIComponent(userId)}/avatar`,
+    {
+      method: "POST",
+      body: outboundFormData,
+      skipProject: true,
+    }
+  )
+
+  if (!res.ok) {
+    return {
+      success: false,
+      message: res.message || `อัปโหลดรูปโปรไฟล์ไม่สำเร็จ (HTTP ${res.status})`,
+    }
+  }
+
+  const uploadedUrl =
+    res.data?.url ||
+    res.data?.picture ||
+    res.data?.data?.url ||
+    res.data?.data?.picture ||
+    res.data?.dataReturn
+  const uploadedPath = res.data?.path || res.data?.data?.path
+
+  if (!uploadedUrl && !uploadedPath) {
+    return {
+      success: false,
+      message: res.data?.message || "Backend ไม่ได้ส่ง URL รูปโปรไฟล์กลับมา",
+    }
+  }
+
+  return { success: true, url: uploadedUrl || uploadedPath, path: uploadedPath }
 }
 
 export async function updatePersonalProfile(
-  data: UpdatePersonalProfileParams
+  data: UpdatePersonalProfileParams,
+  avatarFormData?: FormData
 ): Promise<EditPersonalResponse | { result: false; message: string }> {
   const cookieStore = await cookies()
   const token = await getAuthToken(cookieStore)
@@ -818,7 +898,23 @@ export async function updatePersonalProfile(
       }
     }
 
-    // 1.3 Update First Name, Last Name, and optional New Password via Backend IAM Service
+    // 1.2.5 Upload Profile Avatar to SeaweedFS via Backend after password verification passes
+    let finalPicturePath = data.picture?.trim() || undefined
+    let finalAvatarUrl = finalPicturePath
+    const pendingAvatarFile = avatarFormData?.get("file")
+    if (pendingAvatarFile instanceof File && pendingAvatarFile.size > 0) {
+      const uploadRes = await uploadProfileAvatarToBackend(userId, pendingAvatarFile)
+      if (!uploadRes.success || (!uploadRes.url && !uploadRes.path)) {
+        return {
+          result: false,
+          message: uploadRes.message || "อัปโหลดรูปโปรไฟล์ไม่สำเร็จ",
+        }
+      }
+      finalPicturePath = uploadRes.path || uploadRes.url
+      finalAvatarUrl = uploadRes.url || uploadRes.path
+    }
+
+    // 1.3 Update First Name, Last Name, optional Picture (relative path), and optional New Password via Backend IAM Service
     const updateResult = await fetchNestJsDetailed<boolean | { success?: boolean }>(
       `/api/users/${encodeURIComponent(userId)}`,
       {
@@ -827,6 +923,7 @@ export async function updatePersonalProfile(
           firstName: data.firstname,
           lastName: data.lastname,
           password: data.password_new || undefined,
+          ...(finalPicturePath ? { picture: finalPicturePath } : {}),
         }),
       }
     )
@@ -936,6 +1033,14 @@ export async function updatePersonalProfile(
               path: "/",
             })
           }
+          if (newTokens.id_token) {
+            cookieStore.set("id_token", await encryptCookieValue(newTokens.id_token), {
+              httpOnly: true,
+              secure: usingHttps,
+              sameSite: "lax",
+              path: "/",
+            })
+          }
         }
       }
     }
@@ -946,6 +1051,7 @@ export async function updatePersonalProfile(
       dateTime: new Date().toISOString(),
       dataReturn: true,
       requireRelogin,
+      avatarUrl: finalAvatarUrl,
       message: "อัปเดตข้อมูลโปรไฟล์สำเร็จ",
     }
   }

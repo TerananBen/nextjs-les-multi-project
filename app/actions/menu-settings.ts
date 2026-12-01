@@ -10,6 +10,7 @@ import {
 } from "@/types/menu-settings"
 import { fetchNestJs } from "@/lib/nestjs"
 import { getAuthToken } from "@/lib/auth-cookies"
+import { getActiveProjectCode } from "@/lib/project"
 import { canEditTargetRole } from "@/lib/role-hierarchy"
 import { getCurrentUser } from "@/app/actions/auth"
 import { DEFAULT_PROJECT } from "@/config/projects"
@@ -51,16 +52,15 @@ export async function getKeycloakRolesAction(
   projectCodeOverride?: string
 ): Promise<KeycloakRoleItem[]> {
   try {
-    const query = projectCodeOverride
-      ? `?project_id=${encodeURIComponent(projectCodeOverride)}`
-      : ""
+    const targetProject = (projectCodeOverride || (await getActiveProjectCode()) || "").trim()
+    const query = targetProject ? `?project_id=${encodeURIComponent(targetProject)}` : ""
     const headers: Record<string, string> = {}
-    if (projectCodeOverride) {
-      headers["X-Project-Name"] = projectCodeOverride
+    if (targetProject) {
+      headers["X-Project-Name"] = targetProject
     }
     const roles = await fetchNestJs<KeycloakRoleItem[]>(`/api/permissions/roles${query}`, {
       headers,
-      skipProject: !projectCodeOverride,
+      skipProject: !targetProject,
     })
     if (roles && Array.isArray(roles) && roles.length > 0) {
       return roles

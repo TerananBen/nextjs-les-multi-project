@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { revalidatePath } from "next/cache"
 
 import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
 import { getKeycloakRolesAction, getRealmRolesAction } from "@/app/actions/menu-settings"
@@ -403,8 +404,12 @@ export async function savePersonal(
         const nestRes = await fetchNestJs<{ success?: boolean; id?: string }>("/api/users", {
           method: "POST",
           body: JSON.stringify(payload),
+          skipProject: true,
         })
         if (nestRes && nestRes.success) {
+          try {
+            revalidatePath("/[locale]/setting-system/personal", "page")
+          } catch {}
           return { result: true, message: "User created successfully" }
         }
       } else {
@@ -471,9 +476,13 @@ export async function savePersonal(
           {
             method: "PUT",
             body: JSON.stringify(payload),
+            skipProject: true,
           }
         )
         if (nestRes && nestRes.success) {
+          try {
+            revalidatePath("/[locale]/setting-system/personal", "page")
+          } catch {}
           return { result: true, message: "User updated successfully" }
         }
       }

@@ -423,13 +423,19 @@ export function AppSidebar({
     })
   }, [])
 
-  const trimmedLogo = (sidebarLogo || "").trim()
-  const isSvgLogo = Boolean(trimmedLogo) && trimmedLogo.split("?")[0].toLowerCase().endsWith(".svg")
+  const DEFAULT_SIDEBAR_LOGO = "/logo-le-full.svg"
+  const rawLogo = (sidebarLogo || "").trim()
+  const isCustomFailed =
+    Boolean(rawLogo) &&
+    rawLogo !== DEFAULT_SIDEBAR_LOGO &&
+    (imgErrorUrl === rawLogo || (svgState.url === rawLogo && svgState.error))
+  const effectiveLogo = !rawLogo || isCustomFailed ? DEFAULT_SIDEBAR_LOGO : rawLogo
+  const isSvgLogo = effectiveLogo.split("?")[0].toLowerCase().endsWith(".svg")
 
   React.useEffect(() => {
     if (!isSvgLogo) return
     let cancelled = false
-    fetch(trimmedLogo)
+    fetch(effectiveLogo)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.text()
@@ -453,23 +459,25 @@ export function AppSidebar({
             'fill="white" font-family="Arial, sans-serif" font-weight="normal"',
             'fill="currentColor" font-family="Arial, sans-serif" font-weight="normal"'
           )
-        setSvgState({ url: trimmedLogo, content: processed, error: false })
+        setSvgState({ url: effectiveLogo, content: processed, error: false })
       })
       .catch((err) => {
         console.error("Error loading sidebar logo:", err)
         if (!cancelled) {
-          setSvgState({ url: trimmedLogo, content: "", error: true })
+          setSvgState({ url: effectiveLogo, content: "", error: true })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [isSvgLogo, trimmedLogo])
+  }, [isSvgLogo, effectiveLogo])
 
-  const svgContent = isSvgLogo && svgState.url === trimmedLogo ? svgState.content : ""
-  const svgFailed = isSvgLogo && svgState.url === trimmedLogo && svgState.error
-  const imgFailed = Boolean(trimmedLogo) && !isSvgLogo && imgErrorUrl === trimmedLogo
-  const showLogoFallback = !trimmedLogo || svgFailed || imgFailed
+  const svgContent = isSvgLogo && svgState.url === effectiveLogo ? svgState.content : ""
+  const defaultSvgFailed =
+    effectiveLogo === DEFAULT_SIDEBAR_LOGO &&
+    svgState.url === DEFAULT_SIDEBAR_LOGO &&
+    svgState.error
+  const showLogoFallback = defaultSvgFailed
 
   const isSuperAdmin = React.useMemo(() => {
     const roleLower = (user?.role || "").toLowerCase()
@@ -543,10 +551,10 @@ export function AppSidebar({
           ) : !isSvgLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={trimmedLogo}
+              src={effectiveLogo}
               alt={projectName || "Logo"}
               className="h-10 object-contain"
-              onError={() => setImgErrorUrl(trimmedLogo)}
+              onError={() => setImgErrorUrl(effectiveLogo)}
             />
           ) : svgContent ? (
             <div

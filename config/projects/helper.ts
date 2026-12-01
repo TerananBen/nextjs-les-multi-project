@@ -223,8 +223,8 @@ export const defineProject = (input: DefineProjectInput): ProjectConfig => {
 
   const domain = input.domain || `${id}.localhost`
   const code = input.code || (domain ? domain.split(".")[0] : id)
-  const logo = input.logo || ""
-  const appIcon = input.appIcon || ""
+  const logo = input.logo || "/logo-le-full.svg"
+  const appIcon = input.appIcon || "/logo-le.svg"
   const color = input.color || "blue"
 
   return {
@@ -308,12 +308,12 @@ export const normalizeNestProject = (p: NestProjectRaw): ProjectConfig => {
   else if (isColor(p.color)) color = p.color as ColorPreset
   else if (isColor(p.favicon_logo)) color = p.favicon_logo as ColorPreset
 
-  let logo = ""
+  let logo = "/logo-le-full.svg"
   if (isImage(p.logo)) logo = p.logo!
   else if (isImage(p.sidebar_logo)) logo = p.sidebar_logo!
   else if (isImage(p.color)) logo = p.color!
 
-  let appIcon = ""
+  let appIcon = "/logo-le.svg"
   if (isImage(p.appIcon)) appIcon = p.appIcon!
   else if (isImage(p.app_icon)) appIcon = p.app_icon!
   else if (isImage(p.favicon_logo)) appIcon = p.favicon_logo!

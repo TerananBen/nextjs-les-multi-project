@@ -195,21 +195,31 @@ export async function GET(request: NextRequest) {
     tokenProjectCode && !tokenProjectCode.toLowerCase().includes("[object")
       ? tokenProjectCode
       : undefined
+  const isResolvedClientAllowed = Boolean(
+    resolvedClientId &&
+    (isSuperAdmin ||
+      allowedProjects.length === 0 ||
+      allowedProjects.some(
+        (p) =>
+          p.toLowerCase() === resolvedClientId.toLowerCase() ||
+          p.toLowerCase().replace(/_/g, "-") === resolvedClientId.toLowerCase().replace(/_/g, "-")
+      ) ||
+      (targetFromClient && allowedUuids.includes(targetFromClient)))
+  )
   let activeProjectId: string | undefined =
+    (isResolvedClientAllowed ? resolvedClientId : undefined) ||
     cleanTokenProjectCode ||
-    (targetFromClient && (isSuperAdmin || allowedProjects.includes(resolvedClientId!))
-      ? targetFromClient
-      : undefined) ||
-    resolvedClientId ||
     (allowedProjects.length > 0 && !allowedProjects[0].toLowerCase().includes("[object")
       ? allowedProjects[0]
-      : undefined)
+      : undefined) ||
+    resolvedClientId
 
   if (!activeProjectId || activeProjectId.toLowerCase().includes("[object")) {
     activeProjectId = process.env.DEFAULT_PROJECT_CODE || DEFAULT_PROJECT
   }
 
-  const projectSlug = resolveProjectSlug(activeProjectId) || DEFAULT_PROJECT
+  const projectSlug = resolveProjectSlug(activeProjectId) || activeProjectId || DEFAULT_PROJECT
+  activeProjectId = projectSlug
 
   // Update active project in Keycloak user attributes and refresh token to get updated claims
   if (payload?.sub && projectSlug) {

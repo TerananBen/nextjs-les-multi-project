@@ -319,11 +319,21 @@ export default async function proxy(request: NextRequest) {
 
     // 1. Expiration & Tenant Sync check (refresh if expired, expiring soon, or project mismatch)
     const isExpiringSoon = payload.exp ? payload.exp * 1000 < Date.now() + 60000 : false
+    const normalizedTargetSlug = (resolveProjectSlug(projectId) || projectId || "")
+      .toLowerCase()
+      .replace(/_/g, "-")
+    const normalizedTokenSlug = (
+      tokenProjectCode ? resolveProjectSlug(tokenProjectCode) || tokenProjectCode : ""
+    )
+      .toLowerCase()
+      .replace(/_/g, "-")
     const isProjectMismatch = Boolean(
-      projectId &&
-      tokenProjectCode &&
-      projectId.toLowerCase() !== tokenProjectCode.toLowerCase() &&
-      (isSuperAdmin || allowedProjects.includes(projectId.toLowerCase()))
+      normalizedTargetSlug &&
+      normalizedTokenSlug &&
+      normalizedTargetSlug !== normalizedTokenSlug &&
+      (isSuperAdmin ||
+        allowedProjects.includes(projectId.toLowerCase()) ||
+        allowedProjects.includes(normalizedTargetSlug))
     )
 
     if ((isExpiringSoon || isProjectMismatch) && refreshToken && !refreshedTokens) {
@@ -343,7 +353,7 @@ export default async function proxy(request: NextRequest) {
             }
           }
         }
-        await updateUserActiveProject(payload.sub, projectId, activeAccessToken)
+        await updateUserActiveProject(payload.sub, normalizedTargetSlug, activeAccessToken)
       }
       const newTokens = await refreshKeycloakToken(currentRefreshToken, payload.azp as string)
       if (newTokens) {

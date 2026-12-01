@@ -18,7 +18,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: config.name,
     description: `Street Light IoT Web Control - ${config.name}`,
-    ...(config.appIcon ? { icons: { icon: config.appIcon } } : {}),
+    icons: {
+      icon: config.appIcon || "/logo-le.svg",
+    },
   }
 }
 

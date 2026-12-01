@@ -263,12 +263,21 @@ export const extractProjectCodeFromPayload = (
     p["custom:active_project"] ??
     p["custom:activeProject"]
 
+  const directActiveValue = Array.isArray(directActive)
+    ? [...directActive]
+        .reverse()
+        .find(
+          (item): item is string =>
+            typeof item === "string" && Boolean(item.trim()) && !item.includes("[object")
+        )
+    : directActive
+
   if (
-    typeof directActive === "string" &&
-    directActive.trim() &&
-    !directActive.includes("[object")
+    typeof directActiveValue === "string" &&
+    directActiveValue.trim() &&
+    !directActiveValue.includes("[object")
   ) {
-    return directActive.trim()
+    return directActiveValue.trim()
   }
 
   // 2. Check JSON Map projects structure

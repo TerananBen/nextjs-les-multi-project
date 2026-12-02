@@ -151,67 +151,63 @@ export async function getListDataGroupAction(apiVersion?: number): Promise<Devic
 export async function searchStreetLightFromGroupAction(
   groupName: string,
   options?: {
-    preloadedGroupNames?: string[]
     apiVersion?: number
+    page?: number
+    pageSize?: number
   }
 ): Promise<StreetLightDevice[]> {
   try {
-    let targetGroupNames: string[] = []
     let resolvedApiVersion = options?.apiVersion
+    const targetGroupNames = !groupName || groupName.toUpperCase() === "ALL" ? ["ALL"] : [groupName]
+    const page = options?.page ?? 1
+    const pageSize = options?.pageSize ?? 100
 
-    if (!groupName || groupName.toUpperCase() === "ALL") {
-      if (options?.preloadedGroupNames && options.preloadedGroupNames.length > 0) {
-        targetGroupNames = options.preloadedGroupNames.filter((name) =>
-          Boolean(name && name.toUpperCase() !== "ALL")
-        )
-      } else {
-        const allGroups = await getListDataGroupAction(resolvedApiVersion)
-        targetGroupNames = allGroups
-          .map((g) => g.groupName)
-          .filter((name) => Boolean(name && name.toUpperCase() !== "ALL"))
-      }
-    } else {
-      targetGroupNames = [groupName]
+    const body = {
+      list_group: targetGroupNames,
+      operator_select: "OR",
+      page,
+      page_size: pageSize,
     }
 
-    if (targetGroupNames.length > 0) {
-      const body = {
-        list_group: JSON.stringify(targetGroupNames),
-        operator_select: "OR",
+    const searchRes = await fetchMenuApiDetailed<unknown>(
+      "control_streetlight",
+      "/streetlights/groups/search",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+        skipProject: true,
+        apiVersion: resolvedApiVersion,
       }
+    )
+    resolvedApiVersion = searchRes.apiVersion
 
-      const searchRes = await fetchMenuApiDetailed<unknown>(
-        "control_streetlight",
-        "/streetlights/groups/search",
-        {
-          method: "POST",
-          body: JSON.stringify(body),
-          skipProject: true,
-          apiVersion: resolvedApiVersion,
-        }
-      )
-      resolvedApiVersion = searchRes.apiVersion
+    if (!searchRes.ok && shouldAbortFallback(searchRes.status)) {
+      return []
+    }
 
-      if (!searchRes.ok && shouldAbortFallback(searchRes.status)) {
-        return []
-      }
-
-      const data = searchRes.ok ? searchRes.data : null
-      let rawList: unknown[] = []
-      if (Array.isArray(data)) {
-        rawList = data
+    const data = searchRes.ok ? searchRes.data : null
+    let rawList: unknown[] = []
+    if (Array.isArray(data)) {
+      rawList = data
+    } else if (data && typeof data === "object") {
+      const obj = data as Record<string, unknown>
+      if (Array.isArray(obj.dataReturn)) {
+        rawList = obj.dataReturn
+      } else if (Array.isArray(obj.data)) {
+        rawList = obj.data
+      } else if (Array.isArray(obj.items)) {
+        rawList = obj.items
       } else if (
-        data &&
-        typeof data === "object" &&
-        "dataReturn" in data &&
-        Array.isArray((data as { dataReturn: unknown }).dataReturn)
+        obj.data &&
+        typeof obj.data === "object" &&
+        Array.isArray((obj.data as Record<string, unknown>).items)
       ) {
-        rawList = (data as { dataReturn: unknown[] }).dataReturn
+        rawList = (obj.data as { items: unknown[] }).items
       }
+    }
 
-      if (rawList.length > 0) {
-        return rawList.map(mapToStreetLightDevice)
-      }
+    if (rawList.length > 0) {
+      return rawList.map(mapToStreetLightDevice)
     }
 
     // Comprehensive Fallback when searching "ALL" or when no devices found in specified groups:

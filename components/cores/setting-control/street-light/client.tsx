@@ -140,14 +140,7 @@ export function StreetLightClient({
       setLoading(true)
       try {
         const apiVersion = getApiVersion("control_streetlight")
-        const preloadedGroupNames =
-          nextGroup.toUpperCase() === "ALL"
-            ? groups
-                .map((g) => g.groupName)
-                .filter((name) => Boolean(name && name.toUpperCase() !== "ALL"))
-            : undefined
         const data = await searchStreetLightFromGroupAction(nextGroup, {
-          preloadedGroupNames,
           apiVersion,
         })
         if (fetchSeqRef.current !== seq) return
@@ -163,7 +156,7 @@ export function StreetLightClient({
         }
       }
     },
-    [getApiVersion, groups, t]
+    [getApiVersion, t]
   )
 
   // 3. KPI Summary Calculation

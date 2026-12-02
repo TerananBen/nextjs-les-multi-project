@@ -9,10 +9,16 @@ export interface LesApiRequestOptions extends RequestInit {
   timeoutMs?: number
 }
 
-export async function fetchLesApi<T>(
+export interface LesApiDetailedResult<T> {
+  ok: boolean
+  status: number
+  data: T | null
+}
+
+export async function fetchLesApiDetailed<T>(
   endpoint: string,
   options: LesApiRequestOptions = {}
-): Promise<T | null> {
+): Promise<LesApiDetailedResult<T>> {
   try {
     const cookieStore = await cookies()
     const token = await getAuthToken(cookieStore)
@@ -64,25 +70,35 @@ export async function fetchLesApi<T>(
       console.error(
         `LES API error [${response.status}]: ${response.statusText} (${url}) -> ${errorText}`
       )
-      return null
+      return { ok: false, status: response.status, data: null }
     }
 
-    return (await response.json()) as T
+    const data = (await response.json()) as T
+    return { ok: true, status: response.status, data }
   } catch (error) {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
       console.warn(`[LES API] Request timed out (${endpoint}):`, error.message)
+      return { ok: false, status: 408, data: null }
     } else {
       console.error(`LES API fetch exception (${endpoint}):`, error)
     }
-    return null
+    return { ok: false, status: 500, data: null }
   }
 }
 
-export async function fetchMenuApi<T>(
+export async function fetchLesApi<T>(
+  endpoint: string,
+  options: LesApiRequestOptions = {}
+): Promise<T | null> {
+  const res = await fetchLesApiDetailed<T>(endpoint, options)
+  return res.ok ? res.data : null
+}
+
+export async function fetchMenuApiDetailed<T>(
   menuName: string,
   endpoint: string,
   options: LesApiRequestOptions & { apiVersion?: number } = {}
-): Promise<T | null> {
+): Promise<LesApiDetailedResult<T> & { apiVersion: number }> {
   let version = options.apiVersion
   if (!version) {
     try {
@@ -106,5 +122,15 @@ export async function fetchMenuApi<T>(
     versionedEndpoint = `/api/v${version}${clean}`
   }
 
-  return fetchLesApi<T>(versionedEndpoint, options)
+  const res = await fetchLesApiDetailed<T>(versionedEndpoint, options)
+  return { ...res, apiVersion: version }
+}
+
+export async function fetchMenuApi<T>(
+  menuName: string,
+  endpoint: string,
+  options: LesApiRequestOptions & { apiVersion?: number } = {}
+): Promise<T | null> {
+  const res = await fetchMenuApiDetailed<T>(menuName, endpoint, options)
+  return res.ok ? res.data : null
 }

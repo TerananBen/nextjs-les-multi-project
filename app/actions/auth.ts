@@ -1,5 +1,6 @@
 "use server"
 
+import { cache } from "react"
 import { cookies, headers } from "next/headers"
 import { getProjectConfig, fetchDbProjects } from "@/lib/project"
 import {
@@ -296,7 +297,7 @@ export interface MenuItem {
   api_version?: number
 }
 
-export async function getAuthorizedMenu(): Promise<MenuItem[]> {
+const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
   const jwtToken = await getAuthToken()
 
   // 1. Fetch from NestJS Backend Service if Keycloak JWT is present
@@ -358,6 +359,10 @@ export async function getAuthorizedMenu(): Promise<MenuItem[]> {
   }
 
   return []
+})
+
+export async function getAuthorizedMenu(): Promise<MenuItem[]> {
+  return loadAuthorizedMenu()
 }
 
 export interface User {

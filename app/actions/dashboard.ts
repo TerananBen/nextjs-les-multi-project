@@ -65,7 +65,7 @@ export interface DashboardData {
 }
 
 import { fetchLesApi } from "@/lib/les-api"
-import { getProjectId } from "@/lib/project"
+import { getActiveProjectCode } from "@/lib/project"
 import { resolveProjectSlug } from "@/config/projects"
 import { getDashboardApiVersion } from "@/app/actions/api-settings"
 
@@ -202,12 +202,14 @@ function normalizeDashboardData(raw: Record<string, unknown>): DashboardData {
   }
 }
 
-export async function getDataDashBoard(params: DashboardParams): Promise<DashboardData | null> {
-  try {
-    const rawProjectId = await getProjectId()
-    const projectSlug = resolveProjectSlug(rawProjectId)
-    const version = await getDashboardApiVersion()
+const DASHBOARD_BATCH_CONCURRENCY = 4
 
+async function fetchSingleDashboard(
+  params: DashboardParams,
+  projectSlug: string,
+  version: number
+): Promise<DashboardData | null> {
+  try {
     const payload = {
       project_name: projectSlug,
       projectName: projectSlug,
@@ -240,5 +242,50 @@ export async function getDataDashBoard(params: DashboardParams): Promise<Dashboa
   } catch (error) {
     console.error("Error fetching dashboard data:", error)
     return null
+  }
+}
+
+export async function getDataDashBoard(params: DashboardParams): Promise<DashboardData | null> {
+  try {
+    const activeProject = await getActiveProjectCode()
+    const projectSlug = resolveProjectSlug(activeProject) || activeProject
+    const version = await getDashboardApiVersion()
+    return fetchSingleDashboard(params, projectSlug, version)
+  } catch (error) {
+    console.error("Error fetching dashboard data:", error)
+    return null
+  }
+}
+
+export async function getDataDashBoardBatch(
+  items: DashboardParams[]
+): Promise<(DashboardData | null)[]> {
+  if (!items || items.length === 0) return []
+
+  try {
+    const activeProject = await getActiveProjectCode()
+    const projectSlug = resolveProjectSlug(activeProject) || activeProject
+    const version = await getDashboardApiVersion()
+
+    const results: (DashboardData | null)[] = new Array(items.length).fill(null)
+    let cursor = 0
+
+    const worker = async (): Promise<void> => {
+      while (cursor < items.length) {
+        const currentIndex = cursor++
+        results[currentIndex] = await fetchSingleDashboard(
+          items[currentIndex],
+          projectSlug,
+          version
+        )
+      }
+    }
+
+    const workerCount = Math.min(DASHBOARD_BATCH_CONCURRENCY, items.length)
+    await Promise.all(Array.from({ length: workerCount }, () => worker()))
+    return results
+  } catch (error) {
+    console.error("Error fetching dashboard batch data:", error)
+    return items.map(() => null)
   }
 }

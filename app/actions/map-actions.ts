@@ -127,7 +127,8 @@ export async function getDataLatLongSearchAction(
   typeSearch: "group" | "imsi" | "street_light_name",
   listValue: string[],
   statusLamp: string = "all",
-  typeGps: string = "rtu"
+  typeGps: string = "rtu",
+  options?: { skipGroupLookup?: boolean }
 ): Promise<LatLongData[]> {
   try {
     const version = await getMapApiVersion()
@@ -135,6 +136,7 @@ export async function getDataLatLongSearchAction(
 
     let resolvedListValue = listValue
     if (
+      !options?.skipGroupLookup &&
       typeSearch === "group" &&
       listValue.length > 0 &&
       !listValue.some((v) => v.toUpperCase() === "ALL")

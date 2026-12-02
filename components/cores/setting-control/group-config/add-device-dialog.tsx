@@ -52,12 +52,13 @@ import {
 interface AddDeviceDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onMutated?: () => void
   group: GroupConfigData
 }
 
-export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogProps) {
+export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDeviceDialogProps) {
   const t = useTranslations("GroupConfig.addDeviceDialog")
-  // const { toast } = useToast()  <-- Removing this
+  const hasMutatedRef = React.useRef(false)
   const [data, setData] = React.useState<GroupDetailWithLocation[]>([])
 
   // ...
@@ -82,6 +83,7 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
 
   React.useEffect(() => {
     if (open) {
+      hasMutatedRef.current = false
       const fetchData = async () => {
         setLoading(true)
         try {
@@ -179,6 +181,7 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
       })
 
       if (result.result) {
+        hasMutatedRef.current = true
         toast.success(t("saveSuccess"))
       } else {
         toast.error(result.message || t("saveError"))
@@ -201,6 +204,7 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
       })
 
       if (result.result) {
+        hasMutatedRef.current = true
         toast.success(t("deleteSuccess"))
         // Remove from local state
         setData((prev) => prev.filter((d) => d.imsi !== item.imsi))
@@ -227,6 +231,7 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
       })
 
       if (result.result) {
+        hasMutatedRef.current = true
         toast.success(t("addSuccess", { defaultValue: "Device added successfully" }))
 
         // Refresh data
@@ -264,9 +269,17 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
     }
   }
 
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    onOpenChange(nextOpen)
+    if (!nextOpen && hasMutatedRef.current) {
+      hasMutatedRef.current = false
+      onMutated?.()
+    }
+  }
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleDialogOpenChange}>
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] sm:max-w-[95vw] md:max-w-[95vw] lg:max-w-[50vw] h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] md:h-[85dvh] md:max-h-[85dvh] flex flex-col p-0 gap-0 overflow-hidden">
           <DialogHeader className="px-4 py-3 pr-12 sm:px-6 sm:py-4 sm:pr-12 border-b shrink-0 text-left">
             <DialogTitle className="text-base sm:text-lg font-semibold flex items-center justify-start gap-2 text-left">

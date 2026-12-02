@@ -3,10 +3,7 @@
 import * as React from "react"
 import { useTranslations } from "next-intl"
 import { DeviceGroup, StreetLightDevice } from "@/types/street-light"
-import {
-  getListDataGroupAction,
-  searchStreetLightFromGroupAction,
-} from "@/app/actions/street-light"
+import { searchStreetLightFromGroupAction } from "@/app/actions/street-light"
 import { useStreetLightColumns } from "./columns"
 import { DataTable } from "./data-table"
 import { Input } from "@/components/ui/input"
@@ -22,9 +19,44 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { usePermission } from "@/components/providers/permission-provider"
+
+const EMPTY_GROUPS: DeviceGroup[] = []
+const EMPTY_DEVICES: StreetLightDevice[] = []
 
 interface StreetLightClientProps {
   defaultGroupCode?: string
+  initialGroups?: DeviceGroup[]
+  initialDevices?: StreetLightDevice[]
+}
+
+const buildGroupOptions = (
+  rawGroups: DeviceGroup[],
+  defaultGroupCode?: string
+): DeviceGroup[] => {
+  if (!rawGroups || rawGroups.length === 0) {
+    return [{ groupCode: defaultGroupCode || "ALL", groupName: "ALL" }]
+  }
+
+  const hasAll = rawGroups.some(
+    (g) =>
+      g.groupName?.toUpperCase() === "ALL" ||
+      (defaultGroupCode && g.groupCode === defaultGroupCode)
+  )
+  const rawList = hasAll
+    ? rawGroups
+    : [{ groupCode: defaultGroupCode || "ALL", groupName: "ALL" }, ...rawGroups]
+
+  const seen = new Set<string>()
+  const dedupedGroups: DeviceGroup[] = []
+  for (const g of rawList) {
+    const nameKey = (g.groupName || "").trim().toUpperCase()
+    if (nameKey && !seen.has(nameKey)) {
+      seen.add(nameKey)
+      dedupedGroups.push(g)
+    }
+  }
+  return dedupedGroups
 }
 
 function isDeviceOffline(device: StreetLightDevice, now: number): boolean {
@@ -56,18 +88,38 @@ function isDeviceOffline(device: StreetLightDevice, now: number): boolean {
   return false
 }
 
-export function StreetLightClient({ defaultGroupCode }: StreetLightClientProps) {
+export function StreetLightClient({
+  defaultGroupCode,
+  initialGroups = EMPTY_GROUPS,
+  initialDevices = EMPTY_DEVICES,
+}: StreetLightClientProps) {
   const t = useTranslations("StreetLight")
+  const { getApiVersion } = usePermission()
+
+  const normalizedInitialGroups = React.useMemo(
+    () => buildGroupOptions(initialGroups, defaultGroupCode),
+    [initialGroups, defaultGroupCode]
+  )
 
   // State
-  const [groups, setGroups] = React.useState<DeviceGroup[]>([])
+  const [groups, setGroups] = React.useState<DeviceGroup[]>(normalizedInitialGroups)
   const [selectedGroup, setSelectedGroup] = React.useState<string>("ALL")
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL")
-  const [devices, setDevices] = React.useState<StreetLightDevice[]>([])
+  const [devices, setDevices] = React.useState<StreetLightDevice[]>(initialDevices)
   const [loading, setLoading] = React.useState(false)
+  const fetchSeqRef = React.useRef(0)
 
   // Local Filter State
   const [searchQuery, setSearchQuery] = React.useState("")
+
+  React.useEffect(() => {
+    setGroups(normalizedInitialGroups)
+  }, [normalizedInitialGroups])
+
+  React.useEffect(() => {
+    setDevices(initialDevices)
+    setSelectedGroup("ALL")
+  }, [initialDevices])
 
   const handleCommandSuccess = React.useCallback((imei: string, command: [string, string]) => {
     setDevices((prevDevices) =>
@@ -78,70 +130,41 @@ export function StreetLightClient({ defaultGroupCode }: StreetLightClientProps) 
   // Columns
   const columns = useStreetLightColumns(handleCommandSuccess)
 
-  // 1. Fetch Groups on Mount
-  React.useEffect(() => {
-    const fetchGroups = async () => {
-      try {
-        const data = await getListDataGroupAction()
-        if (data && data.length > 0) {
-          const hasAll = data.some(
-            (g) =>
-              g.groupName?.toUpperCase() === "ALL" ||
-              (defaultGroupCode && g.groupCode === defaultGroupCode)
-          )
-          const rawList = hasAll
-            ? data
-            : [{ groupCode: defaultGroupCode || "ALL", groupName: "ALL" }, ...data]
+  // Fetch Devices only when the user changes Group
+  const handleGroupChange = React.useCallback(
+    async (nextGroup: string) => {
+      setSelectedGroup(nextGroup)
+      if (!nextGroup) return
 
-          // Deduplicate by groupName to prevent duplicate select values and keys
-          const seen = new Set<string>()
-          const dedupedGroups: typeof rawList = []
-          for (const g of rawList) {
-            const nameKey = (g.groupName || "").trim().toUpperCase()
-            if (nameKey && !seen.has(nameKey)) {
-              seen.add(nameKey)
-              dedupedGroups.push(g)
-            }
-          }
-          setGroups(dedupedGroups)
-        } else {
-          if (process.env.NODE_ENV === "development") {
-            setGroups([{ groupCode: defaultGroupCode || "oPIvy3ef9VIT", groupName: "ALL" }])
-          }
-        }
-      } catch (error) {
-        console.error("Failed to fetch groups", error)
-        toast.error(t("failedToLoadData"))
-      }
-    }
-
-    fetchGroups()
-  }, [t, defaultGroupCode])
-
-  // 2. Fetch Devices when Group Changes (Auto-Search)
-  React.useEffect(() => {
-    const fetchDevices = async () => {
-      if (!selectedGroup) return
-
+      const seq = ++fetchSeqRef.current
       setLoading(true)
       try {
-        const data = await searchStreetLightFromGroupAction(selectedGroup)
-        if (data) {
-          setDevices(data)
-        } else {
-          setDevices([])
-        }
+        const apiVersion = getApiVersion("control_streetlight")
+        const preloadedGroupNames =
+          nextGroup.toUpperCase() === "ALL"
+            ? groups
+                .map((g) => g.groupName)
+                .filter((name) => Boolean(name && name.toUpperCase() !== "ALL"))
+            : undefined
+        const data = await searchStreetLightFromGroupAction(nextGroup, {
+          preloadedGroupNames,
+          apiVersion,
+        })
+        if (fetchSeqRef.current !== seq) return
+        setDevices(data || [])
       } catch (error) {
+        if (fetchSeqRef.current !== seq) return
         console.error("Failed to fetch devices", error)
         toast.error(t("failedToLoadData"))
         setDevices([])
       } finally {
-        setLoading(false)
+        if (fetchSeqRef.current === seq) {
+          setLoading(false)
+        }
       }
-    }
-
-    fetchDevices()
-  }, [selectedGroup, t])
+    },
+    [getApiVersion, groups, t]
+  )
 
   // 3. KPI Summary Calculation
   const kpiSummary = React.useMemo(() => {
@@ -265,7 +288,7 @@ export function StreetLightClient({ defaultGroupCode }: StreetLightClientProps) 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-2 rounded-lg border bg-card text-card-foreground shadow-2xs">
         {/* Group Selector */}
         <div className="w-full sm:w-[220px]">
-          <Select value={selectedGroup} onValueChange={setSelectedGroup}>
+          <Select value={selectedGroup} onValueChange={handleGroupChange}>
             <SelectTrigger className="h-9 text-sm w-full bg-background cursor-pointer">
               <SelectValue placeholder={t("selectGroupPlaceholder")} />
             </SelectTrigger>

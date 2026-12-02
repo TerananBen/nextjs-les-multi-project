@@ -87,7 +87,6 @@ export default function FilterSidebar({
                 value={searchType}
                 onValueChange={(val: "group" | "imsi" | "street_light_name") => {
                   setSearchType(val)
-                  setSearchValue("ALL")
                 }}
               >
                 <SelectTrigger className="cursor-pointer h-9 w-full bg-background border-input text-sm font-medium">

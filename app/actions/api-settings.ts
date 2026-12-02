@@ -7,32 +7,84 @@ import { getAuthToken } from "@/lib/auth-cookies"
 import { DEFAULT_SYSTEM_MENUS } from "@/config/menus"
 import type { ApiMenuSetting, SaveApiSettingResponse } from "@/types/api-settings"
 
+const API_VERSION_CACHE_TTL_MS = 60_000
+const apiVersionCache = new Map<string, { data: ApiMenuSetting[]; expiresAt: number }>()
+const inFlightApiVersionRequests = new Map<string, Promise<ApiMenuSetting[]>>()
+
+const invalidateApiVersionCache = (projectKey?: string): void => {
+  if (projectKey) {
+    const cleanKey = projectKey.trim().toLowerCase()
+    apiVersionCache.delete(cleanKey)
+    inFlightApiVersionRequests.delete(cleanKey)
+    return
+  }
+  apiVersionCache.clear()
+  inFlightApiVersionRequests.clear()
+}
+
 export async function getApiMenuSettingsAction(projectId?: string): Promise<ApiMenuSetting[]> {
   const token = await getAuthToken()
   const activeProject =
     projectId && projectId.trim() ? projectId.trim() : await getActiveProjectCode()
+  const cacheKey = activeProject.trim().toLowerCase()
 
   if (token) {
-    try {
-      const res = await fetchNestJs<ApiMenuSetting[] | { dataReturn: ApiMenuSetting[] }>(
-        `/api/settings/api-version?project_id=${encodeURIComponent(activeProject)}`,
-        {
-          headers: {
-            "X-Project-Name": activeProject,
-          },
-        }
-      )
-      if (res) {
-        if (Array.isArray(res) && res.length > 0) {
-          return res
-        }
-        if ("dataReturn" in res && Array.isArray(res.dataReturn) && res.dataReturn.length > 0) {
-          return res.dataReturn
-        }
-      }
-    } catch (error) {
-      console.warn("[API Settings] Backend API lookup failed, using default settings:", error)
+    const cached = apiVersionCache.get(cacheKey)
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data
     }
+
+    const existingInFlight = inFlightApiVersionRequests.get(cacheKey)
+    if (existingInFlight) {
+      return existingInFlight
+    }
+
+    const pending = (async (): Promise<ApiMenuSetting[]> => {
+      try {
+        const res = await fetchNestJs<ApiMenuSetting[] | { dataReturn: ApiMenuSetting[] }>(
+          `/api/settings/api-version?project_id=${encodeURIComponent(activeProject)}`,
+          {
+            headers: {
+              "X-Project-Name": activeProject,
+            },
+          }
+        )
+        if (res) {
+          let resolved: ApiMenuSetting[] | null = null
+          if (Array.isArray(res) && res.length > 0) {
+            resolved = res
+          } else if (
+            "dataReturn" in res &&
+            Array.isArray(res.dataReturn) &&
+            res.dataReturn.length > 0
+          ) {
+            resolved = res.dataReturn
+          }
+          if (resolved) {
+            apiVersionCache.set(cacheKey, {
+              data: resolved,
+              expiresAt: Date.now() + API_VERSION_CACHE_TTL_MS,
+            })
+            return resolved
+          }
+        }
+      } catch (error) {
+        console.warn("[API Settings] Backend API lookup failed, using default settings:", error)
+      }
+
+      return DEFAULT_SYSTEM_MENUS.map((item) => ({
+        menu_id: item.menu_id,
+        menu_name: item.menu_name,
+        api_version: item.api_version ?? 1,
+      }))
+    })().finally(() => {
+      if (inFlightApiVersionRequests.get(cacheKey) === pending) {
+        inFlightApiVersionRequests.delete(cacheKey)
+      }
+    })
+
+    inFlightApiVersionRequests.set(cacheKey, pending)
+    return pending
   }
 
   return DEFAULT_SYSTEM_MENUS.map((item) => ({
@@ -72,6 +124,9 @@ export async function saveApiMenuSettingAction(
     )
     if (res) {
       const isSuccess = Boolean(res.result || res.success)
+      if (isSuccess) {
+        invalidateApiVersionCache(activeProject)
+      }
       try {
         revalidatePath("/setting-system/menu-superadmin")
       } catch {}
@@ -112,6 +167,7 @@ export async function saveAllApiMenuSettingsAction(
       }
     )
     if (res && Boolean(res.result || res.success)) {
+      invalidateApiVersionCache(activeProject)
       try {
         revalidatePath("/setting-system/menu-superadmin")
       } catch {}
@@ -135,6 +191,9 @@ export async function saveAllApiMenuSettingsAction(
       )
     )
     const allOk = results.some((r) => r && Boolean(r.result || r.success))
+    if (allOk) {
+      invalidateApiVersionCache(activeProject)
+    }
     try {
       revalidatePath("/", "layout")
     } catch {}

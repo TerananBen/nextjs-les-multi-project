@@ -492,7 +492,7 @@ export function PersonalClient({
                 </SelectItem>
                 {projects.map((proj) => (
                   <SelectItem key={proj.id} value={proj.id} className="cursor-pointer text-xs">
-                    {proj.name}
+                    {proj.code?.trim() ? `${proj.name} (${proj.code.trim()})` : proj.name}
                   </SelectItem>
                 ))}
               </SelectContent>

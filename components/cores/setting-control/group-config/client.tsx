@@ -24,17 +24,27 @@ import {
 import { Label } from "@/components/ui/label"
 import { usePermission } from "@/components/providers/permission-provider"
 
-export function GroupConfigClient() {
+const EMPTY_GROUPS: GroupConfigData[] = []
+
+interface GroupConfigClientProps {
+  initialData?: GroupConfigData[]
+}
+
+export function GroupConfigClient({ initialData = EMPTY_GROUPS }: GroupConfigClientProps) {
   const t = useTranslations("GroupConfig")
   const { getPermission } = usePermission()
   // User requested: Add/Edit/Delete -> Writable
   const { writable: canAdd } = getPermission("V_GroupConfig")
 
   // State
-  const [data, setData] = React.useState<GroupConfigData[]>([])
+  const [data, setData] = React.useState<GroupConfigData[]>(initialData)
   const [loading, setLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [groupFilter, setGroupFilter] = React.useState<"ALL" | "ACTIVE" | "EMPTY">("ALL")
+
+  React.useEffect(() => {
+    setData(initialData)
+  }, [initialData])
 
   // Add Group State
   const [isAddGroupOpen, setIsAddGroupOpen] = React.useState(false)
@@ -58,11 +68,6 @@ export function GroupConfigClient() {
 
   // Columns
   const columns = useGroupConfigColumns(fetchData)
-
-  // Fetch Data on Mount
-  React.useEffect(() => {
-    fetchData()
-  }, [fetchData])
 
   const handleAddGroup = async () => {
     if (!newGroupName.trim()) {

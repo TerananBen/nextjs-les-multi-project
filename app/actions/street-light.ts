@@ -6,7 +6,12 @@ import {
   GetLogResponse,
   StreetLightLog,
 } from "@/types/street-light"
-import { fetchLesApi, fetchMenuApi } from "@/lib/les-api"
+import { fetchLesApi, fetchLesApiDetailed, fetchMenuApiDetailed } from "@/lib/les-api"
+
+const shouldAbortFallback = (status: number): boolean =>
+  status === 429 || status === 401 || status === 403
+
+const shouldFallbackOnNotFound = (status: number): boolean => status === 404 || status === 405
 
 function mapToStreetLightDevice(item: unknown): StreetLightDevice {
   const d = item as Record<string, unknown>
@@ -66,26 +71,32 @@ function mapToStreetLightDevice(item: unknown): StreetLightDevice {
   }
 }
 
-export async function getListDataGroupAction(): Promise<DeviceGroup[]> {
+export async function getListDataGroupAction(apiVersion?: number): Promise<DeviceGroup[]> {
   try {
-    const data = await fetchMenuApi<unknown>("control_streetlight", "/streetlights/groups", {
-      method: "GET",
-      skipProject: true,
-    })
+    const primaryRes = await fetchMenuApiDetailed<unknown>(
+      "control_streetlight",
+      "/streetlights/groups",
+      {
+        method: "GET",
+        skipProject: true,
+        apiVersion,
+      }
+    )
 
-    let rawList: unknown[] = []
-    if (Array.isArray(data)) {
-      rawList = data
-    } else if (
-      data &&
-      typeof data === "object" &&
-      "dataReturn" in data &&
-      Array.isArray((data as { dataReturn: unknown }).dataReturn)
-    ) {
-      rawList = (data as { dataReturn: unknown[] }).dataReturn
-    }
+    if (primaryRes.ok) {
+      const data = primaryRes.data
+      let rawList: unknown[] = []
+      if (Array.isArray(data)) {
+        rawList = data
+      } else if (
+        data &&
+        typeof data === "object" &&
+        "dataReturn" in data &&
+        Array.isArray((data as { dataReturn: unknown }).dataReturn)
+      ) {
+        rawList = (data as { dataReturn: unknown[] }).dataReturn
+      }
 
-    if (rawList.length > 0) {
       return rawList
         .map((item) => {
           const g = item as Record<string, unknown>
@@ -97,7 +108,11 @@ export async function getListDataGroupAction(): Promise<DeviceGroup[]> {
         .filter((g) => Boolean(g.groupName && g.groupName.trim()))
     }
 
-    // Fallback to legacy route
+    if (primaryRes.status !== 404 && primaryRes.status !== 405) {
+      return []
+    }
+
+    // Fallback to legacy route only when modern endpoint is not available (404/405)
     const legacyData = await fetchLesApi<unknown>("/StreetLight/getListDataGroup", {
       method: "POST",
       body: JSON.stringify({}),
@@ -133,16 +148,27 @@ export async function getListDataGroupAction(): Promise<DeviceGroup[]> {
 }
 
 export async function searchStreetLightFromGroupAction(
-  groupName: string
+  groupName: string,
+  options?: {
+    preloadedGroupNames?: string[]
+    apiVersion?: number
+  }
 ): Promise<StreetLightDevice[]> {
   try {
     let targetGroupNames: string[] = []
+    let resolvedApiVersion = options?.apiVersion
 
     if (!groupName || groupName.toUpperCase() === "ALL") {
-      const allGroups = await getListDataGroupAction()
-      targetGroupNames = allGroups
-        .map((g) => g.groupName)
-        .filter((name) => Boolean(name && name.toUpperCase() !== "ALL"))
+      if (options?.preloadedGroupNames && options.preloadedGroupNames.length > 0) {
+        targetGroupNames = options.preloadedGroupNames.filter((name) =>
+          Boolean(name && name.toUpperCase() !== "ALL")
+        )
+      } else {
+        const allGroups = await getListDataGroupAction(resolvedApiVersion)
+        targetGroupNames = allGroups
+          .map((g) => g.groupName)
+          .filter((name) => Boolean(name && name.toUpperCase() !== "ALL"))
+      }
     } else {
       targetGroupNames = [groupName]
     }
@@ -153,16 +179,23 @@ export async function searchStreetLightFromGroupAction(
         operator_select: "OR",
       }
 
-      const data = await fetchMenuApi<unknown>(
+      const searchRes = await fetchMenuApiDetailed<unknown>(
         "control_streetlight",
         "/streetlights/groups/search",
         {
           method: "POST",
           body: JSON.stringify(body),
           skipProject: true,
+          apiVersion: resolvedApiVersion,
         }
       )
+      resolvedApiVersion = searchRes.apiVersion
 
+      if (!searchRes.ok && shouldAbortFallback(searchRes.status)) {
+        return []
+      }
+
+      const data = searchRes.ok ? searchRes.data : null
       let rawList: unknown[] = []
       if (Array.isArray(data)) {
         rawList = data
@@ -183,7 +216,7 @@ export async function searchStreetLightFromGroupAction(
     // Comprehensive Fallback when searching "ALL" or when no devices found in specified groups:
     // Query /streetlights/getDataLatLong with type_group: "ALL"
     if (!groupName || groupName.toUpperCase() === "ALL") {
-      const latLongData = await fetchMenuApi<unknown>(
+      const latLongRes = await fetchMenuApiDetailed<unknown>(
         "control_streetlight",
         "/streetlights/getDataLatLong",
         {
@@ -193,9 +226,11 @@ export async function searchStreetLightFromGroupAction(
             type_search: "group",
           }),
           skipProject: true,
+          apiVersion: resolvedApiVersion,
         }
       )
 
+      const latLongData = latLongRes.ok ? latLongRes.data : null
       let latLongList: unknown[] = []
       if (Array.isArray(latLongData)) {
         latLongList = latLongData
@@ -242,7 +277,7 @@ export async function refreshStreetLightPowerAction(
       wait_time: WAIT_TIME,
     }
 
-    let data = await fetchMenuApi<{ result?: boolean; dataReturn?: string }>(
+    const primaryRes = await fetchMenuApiDetailed<{ result?: boolean; dataReturn?: string }>(
       "control_streetlight",
       "/streetlights/commands/read-data-mqtt",
       {
@@ -253,8 +288,10 @@ export async function refreshStreetLightPowerAction(
       }
     )
 
-    if (!data) {
-      data = await fetchLesApi<{ result?: boolean; dataReturn?: string }>(
+    let data = primaryRes.ok ? primaryRes.data : null
+
+    if (!primaryRes.ok && shouldFallbackOnNotFound(primaryRes.status) && primaryRes.apiVersion !== 1) {
+      const fallbackRes = await fetchLesApiDetailed<{ result?: boolean; dataReturn?: string }>(
         "/api/v1/streetlights/commands/read-data-mqtt",
         {
           method: "POST",
@@ -263,6 +300,7 @@ export async function refreshStreetLightPowerAction(
           timeoutMs,
         }
       )
+      data = fallbackRes.ok ? fallbackRes.data : null
     }
 
     if (!data) {
@@ -303,26 +341,30 @@ export async function sendStreetLightCommandAction(
       dim_percent: dimPercent,
     }
 
-    let data = await fetchMenuApi<{ result?: boolean; dataReturn?: string; success?: boolean }>(
-      "control_streetlight",
-      "/streetlights/commands/control-rtu",
-      {
+    const primaryRes = await fetchMenuApiDetailed<{
+      result?: boolean
+      dataReturn?: string
+      success?: boolean
+    }>("control_streetlight", "/streetlights/commands/control-rtu", {
+      method: "POST",
+      body: JSON.stringify(body),
+      skipProject: true,
+    })
+
+    let data = primaryRes.ok ? primaryRes.data : null
+
+    // Fallback to v1 path only when non-v1 endpoint returns 404/405
+    if (!primaryRes.ok && shouldFallbackOnNotFound(primaryRes.status) && primaryRes.apiVersion !== 1) {
+      const fallbackRes = await fetchLesApiDetailed<{
+        result?: boolean
+        dataReturn?: string
+        success?: boolean
+      }>("/api/v1/streetlights/commands/control-rtu", {
         method: "POST",
         body: JSON.stringify(body),
         skipProject: true,
-      }
-    )
-
-    // Fallback to versioned path via gateway if fetchMenuApi resolution fails
-    if (!data) {
-      data = await fetchLesApi<{ result?: boolean; dataReturn?: string; success?: boolean }>(
-        "/api/v1/streetlights/commands/control-rtu",
-        {
-          method: "POST",
-          body: JSON.stringify(body),
-          skipProject: true,
-        }
-      )
+      })
+      data = fallbackRes.ok ? fallbackRes.data : null
     }
 
     if (!data) {
@@ -390,7 +432,7 @@ export async function getDataLogStreetLightMongoAction(
       timestamp_end,
     }
 
-    let data = await fetchMenuApi<GetLogResponse | Record<string, unknown>>(
+    const primaryRes = await fetchMenuApiDetailed<GetLogResponse | Record<string, unknown>>(
       "control_streetlight",
       "/streetlights/power-logs",
       {
@@ -400,8 +442,11 @@ export async function getDataLogStreetLightMongoAction(
       }
     )
 
-    if (!data) {
-      data = await fetchLesApi<GetLogResponse | Record<string, unknown>>(
+    let data = primaryRes.ok ? primaryRes.data : null
+    let lastStatus = primaryRes.status
+
+    if (!primaryRes.ok && shouldFallbackOnNotFound(lastStatus) && primaryRes.apiVersion !== 1) {
+      const v1Res = await fetchLesApiDetailed<GetLogResponse | Record<string, unknown>>(
         "/api/v1/streetlights/power-logs",
         {
           method: "POST",
@@ -409,10 +454,12 @@ export async function getDataLogStreetLightMongoAction(
           skipProject: true,
         }
       )
+      data = v1Res.ok ? v1Res.data : null
+      lastStatus = v1Res.status
     }
 
-    if (!data) {
-      data = await fetchLesApi<GetLogResponse | Record<string, unknown>>(
+    if (!data && shouldFallbackOnNotFound(lastStatus)) {
+      const legacyRes = await fetchLesApiDetailed<GetLogResponse | Record<string, unknown>>(
         "/StreetLight/getDataLogStreetLightMongo",
         {
           method: "POST",
@@ -420,6 +467,7 @@ export async function getDataLogStreetLightMongoAction(
           skipProject: true,
         }
       )
+      data = legacyRes.ok ? legacyRes.data : null
     }
 
     if (data && typeof data === "object") {

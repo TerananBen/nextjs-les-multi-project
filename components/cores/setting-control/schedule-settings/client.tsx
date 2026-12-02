@@ -34,18 +34,35 @@ import {
 } from "@/components/ui/alert-dialog"
 import { usePermission } from "@/components/providers/permission-provider"
 
+const EMPTY_SCHEDULES: ScheduleItem[] = []
+const EMPTY_GROUPS: DeviceGroup[] = []
+
 interface ScheduleSettingsClientProps {
   versionLightSensor: string
+  initialData?: ScheduleItem[]
+  initialGroups?: DeviceGroup[]
 }
 
-export function ScheduleSettingsClient({ versionLightSensor }: ScheduleSettingsClientProps) {
+export function ScheduleSettingsClient({
+  versionLightSensor,
+  initialData = EMPTY_SCHEDULES,
+  initialGroups = EMPTY_GROUPS,
+}: ScheduleSettingsClientProps) {
   const t = useTranslations("ScheduleSettings")
-  const { getPermission } = usePermission()
+  const { getPermission, getApiVersion } = usePermission()
   const { writable: canManage } = getPermission("V_SettingSchedule")
 
-  const [data, setData] = React.useState<ScheduleItem[]>([])
-  const [groups, setGroups] = React.useState<DeviceGroup[]>([])
-  const [loading, setLoading] = React.useState(true)
+  const [data, setData] = React.useState<ScheduleItem[]>(initialData)
+  const [groups, setGroups] = React.useState<DeviceGroup[]>(initialGroups)
+  const [loading, setLoading] = React.useState(false)
+
+  React.useEffect(() => {
+    setData(initialData)
+  }, [initialData])
+
+  React.useEffect(() => {
+    setGroups(initialGroups)
+  }, [initialGroups])
 
   // Filter states
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -87,9 +104,11 @@ export function ScheduleSettingsClient({ versionLightSensor }: ScheduleSettingsC
   const fetchData = React.useCallback(async () => {
     setLoading(true)
     try {
+      const scheduleApiVersion = getApiVersion("control_schedule")
+      const groupApiVersion = getApiVersion("control_streetlight")
       const [scheduleResult, groupsResult] = await Promise.all([
-        getDataScheduleAction(),
-        getListDataGroupAction(),
+        getDataScheduleAction(scheduleApiVersion),
+        getListDataGroupAction(groupApiVersion),
       ])
       setData(scheduleResult || [])
       setGroups(groupsResult || [])
@@ -99,11 +118,7 @@ export function ScheduleSettingsClient({ versionLightSensor }: ScheduleSettingsC
     } finally {
       setLoading(false)
     }
-  }, [t])
-
-  React.useEffect(() => {
-    fetchData()
-  }, [fetchData])
+  }, [getApiVersion, t])
 
   const handleAdd = () => {
     if (!canManage) {

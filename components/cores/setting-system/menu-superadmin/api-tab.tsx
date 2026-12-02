@@ -182,38 +182,40 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
       {/* Header Toolbar: Standard Compact Container */}
       <div className="rounded-lg border bg-card text-card-foreground p-2 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 w-full">
-          {/* Project Selector & Status */}
+          {/* Project Selector */}
           {projects.length > 0 && (
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
-              <div className="w-full sm:w-[240px]">
-                <Select
-                  value={selectedProjectId}
-                  onValueChange={handleProjectChange}
-                  disabled={loadingProject || saving}
-                >
-                  <SelectTrigger className="h-9 w-full bg-background border-input text-xs sm:text-sm cursor-pointer shadow-xs">
-                    <SelectValue
-                      placeholder={t("selectProject", { defaultValue: "เลือกโปรเจกต์" })}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem
-                        key={p.id}
-                        value={p.id}
-                        className="cursor-pointer text-xs sm:text-sm"
-                      >
-                        {p.name} ({p.code || p.id})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="w-full sm:w-[240px] shrink-0">
+              <Select
+                value={selectedProjectId}
+                onValueChange={handleProjectChange}
+                disabled={loadingProject || saving}
+              >
+                <SelectTrigger className="h-9 w-full bg-background border-input text-xs sm:text-sm cursor-pointer shadow-xs">
+                  <SelectValue
+                    placeholder={t("selectProject", { defaultValue: "เลือกโปรเจกต์" })}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((p) => (
+                    <SelectItem
+                      key={p.id}
+                      value={p.id}
+                      className="cursor-pointer text-xs sm:text-sm"
+                    >
+                      {p.name} ({p.code || p.id})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
-              {/* Status Badge */}
+          {/* Status Badge + Search Input */}
+          <div className="flex items-center gap-2 flex-1 min-w-0 w-full">
+            {projects.length > 0 && (
               <div
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 transition-colors shadow-2xs h-9",
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border shrink-0 whitespace-nowrap transition-colors shadow-2xs h-9",
                   isConfigured
                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
                     : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
@@ -231,27 +233,27 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
                     : t("statusNotConfigured", { defaultValue: "ยังไม่ได้ตั้งค่า" })}
                 </span>
               </div>
-            </div>
-          )}
-
-          {/* Search Input (Expands to fill available space) */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <Input
-              placeholder={t("searchPlaceholder")}
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="pl-9 pr-9 h-9 text-sm bg-background border-input w-full shadow-xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
             )}
+
+            {/* Search Input (Expands to fill available space) */}
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                placeholder={t("searchPlaceholder")}
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                className="pl-9 pr-9 h-9 text-sm bg-background border-input w-full shadow-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Actions & Unsaved indicator */}

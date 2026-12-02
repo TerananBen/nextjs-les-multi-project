@@ -172,16 +172,7 @@ function ManageDevicesCell({ row, onSuccess }: { row: GroupConfigData; onSuccess
         <Edit className="h-3.5 w-3.5 text-current" />
         <span className="text-xs font-medium">{t("manageDevices")}</span>
       </Button>
-      <AddDeviceDialog
-        open={open}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen)
-          if (!nextOpen && onSuccess) {
-            onSuccess()
-          }
-        }}
-        group={row}
-      />
+      <AddDeviceDialog open={open} onOpenChange={setOpen} onMutated={onSuccess} group={row} />
     </div>
   )
 }

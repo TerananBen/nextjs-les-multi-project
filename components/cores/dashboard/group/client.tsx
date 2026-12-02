@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { FilterBar } from "./filter-bar"
 import { SummaryCards } from "./summary-cards"
 import { ChartsSection } from "./charts-section"
@@ -8,6 +8,7 @@ import {
   GroupItem,
   DashboardData,
   getDataDashBoard,
+  getDataDashBoardBatch,
   getListDataGroupAll,
 } from "@/app/actions/dashboard"
 import { toPng } from "html-to-image"
@@ -82,6 +83,10 @@ export function GroupDashboardClient({
   const [isLoadingGroups, setIsLoadingGroups] = useState(!groups || groups.length === 0)
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
+  const hasFetchedGroupsFallbackRef = useRef(false)
+  const initialSearchKeyRef = useRef<string | null>(null)
+  const searchSeqRef = useRef(0)
+  const dashboardCacheRef = useRef<Map<string, DashboardData>>(new Map())
 
   useEffect(() => {
     if (groups && groups.length > 0) {
@@ -89,6 +94,9 @@ export function GroupDashboardClient({
       setIsLoadingGroups(false)
       return
     }
+
+    if (hasFetchedGroupsFallbackRef.current) return
+    hasFetchedGroupsFallbackRef.current = true
 
     let isMounted = true
     setIsLoadingGroups(true)
@@ -123,11 +131,24 @@ export function GroupDashboardClient({
   const [currentDateRange, setCurrentDateRange] = useState<string>(currentMonth)
 
   const handleSearch = useCallback(async (groupCode: string, type: string, date: string) => {
-    setLoading(true)
-    setData(null)
+    const cacheKey = `${groupCode}::${type}::${date}`
     setCurrentDateRange(date)
     setCurrentGroupCode(groupCode)
+
+    const cached = dashboardCacheRef.current.get(cacheKey)
+    if (cached) {
+      searchSeqRef.current += 1
+      setData(cached)
+      setLoading(false)
+      return
+    }
+
+    const seq = ++searchSeqRef.current
+    setLoading(true)
+    setData(null)
     try {
+      let resolvedData: DashboardData | null = null
+
       // Case 1: Multi-Day range or Week range -> Daily bars
       if ((type === "Day" && (date.includes(",") || date.includes("_"))) || type === "Week") {
         const [startStr, endStr] = date.includes(",") ? date.split(",") : date.split("_")
@@ -141,23 +162,18 @@ export function GroupDashboardClient({
           curr.setDate(curr.getDate() + 1)
         }
 
-        const responses = await Promise.all(
-          dateArray.map((dayStr) =>
-            getDataDashBoard({
-              group_code: groupCode,
-              select_type: "Day",
-              select_date: dayStr,
-            })
-          )
+        const responses = await getDataDashBoardBatch(
+          dateArray.map((dayStr) => ({
+            group_code: groupCode,
+            select_type: "Day" as const,
+            select_date: dayStr,
+          }))
         )
 
-        const validResponses = responses.filter((r) => r !== null) as DashboardData[]
-        if (validResponses.length === 0) {
-          setData(null)
-          return
+        const validResponses = responses.filter((r): r is DashboardData => r !== null)
+        if (validResponses.length > 0) {
+          resolvedData = aggregateDashboardResponses(validResponses, dateArray)
         }
-
-        setData(aggregateDashboardResponses(validResponses, dateArray))
 
         // Case 2: Multi-Month range -> Monthly bars
       } else if (type === "Month" && date.includes("_")) {
@@ -177,28 +193,23 @@ export function GroupDashboardClient({
           }
         }
 
-        const responses = await Promise.all(
-          monthArray.map((monthStr) =>
-            getDataDashBoard({
-              group_code: groupCode,
-              select_type: "Month",
-              select_date: monthStr,
-            })
-          )
+        const responses = await getDataDashBoardBatch(
+          monthArray.map((monthStr) => ({
+            group_code: groupCode,
+            select_type: "Month" as const,
+            select_date: monthStr,
+          }))
         )
 
-        const validResponses = responses.filter((r) => r !== null) as DashboardData[]
-        if (validResponses.length === 0) {
-          setData(null)
-          return
+        const validResponses = responses.filter((r): r is DashboardData => r !== null)
+        if (validResponses.length > 0) {
+          resolvedData = aggregateDashboardResponses(validResponses, monthArray)
         }
-
-        setData(aggregateDashboardResponses(validResponses, monthArray))
 
         // Case 3: Quarter
       } else if (type === "Quarter") {
         if (date.includes("_")) {
-          // Multi-Quarter range -> Quarterly bars
+          // Multi-Quarter range -> Quarterly bars (batched in a single Server Action)
           const [startStr, endStr] = date.split("_")
           const [startY, startQ] = startStr.split("-Q").map(Number)
           const [endY, endQ] = endStr.split("-Q").map(Number)
@@ -215,61 +226,50 @@ export function GroupDashboardClient({
             }
           }
 
-          // For each quarter, fetch its 3 months in parallel and aggregate
-          const quarterResponses = await Promise.all(
-            quarterList.map(async (qStr) => {
-              const [qY, qVal] = qStr.split("-Q").map(Number)
-              const mStart = (qVal - 1) * 3 + 1
-              const qMonths = [mStart, mStart + 1, mStart + 2].map(
-                (m) => `${qY}-${String(m).padStart(2, "0")}`
-              )
-              const mResponses = await Promise.all(
-                qMonths.map((mStr) =>
-                  getDataDashBoard({
-                    group_code: groupCode,
-                    select_type: "Month",
-                    select_date: mStr,
-                  })
-                )
-              )
-              const validMonthRes = mResponses.filter((r) => r !== null) as DashboardData[]
-              if (validMonthRes.length === 0) return null
-              return aggregateDashboardResponses(validMonthRes, [qStr])
-            })
-          )
+          const allMonthParams = quarterList.flatMap((qStr) => {
+            const [qY, qVal] = qStr.split("-Q").map(Number)
+            const mStart = (qVal - 1) * 3 + 1
+            return [mStart, mStart + 1, mStart + 2].map((monthNum) => ({
+              group_code: groupCode,
+              select_type: "Month" as const,
+              select_date: `${qY}-${String(monthNum).padStart(2, "0")}`,
+            }))
+          })
 
-          const validQuarterRes = quarterResponses.filter((r) => r !== null) as DashboardData[]
-          if (validQuarterRes.length === 0) {
-            setData(null)
-            return
+          const allMonthResponses = await getDataDashBoardBatch(allMonthParams)
+          const validQuarterRes: DashboardData[] = []
+          quarterList.forEach((qStr, qIdx) => {
+            const slice = allMonthResponses
+              .slice(qIdx * 3, qIdx * 3 + 3)
+              .filter((r): r is DashboardData => r !== null)
+            if (slice.length > 0) {
+              validQuarterRes.push(aggregateDashboardResponses(slice, [qStr]))
+            }
+          })
+
+          if (validQuarterRes.length > 0) {
+            resolvedData = aggregateDashboardResponses(validQuarterRes, quarterList)
           }
-
-          setData(aggregateDashboardResponses(validQuarterRes, quarterList))
         } else {
           // Single Quarter -> 3 Monthly bars for months within that quarter
           const [qYear, qQuarter] = date.split("-Q").map(Number)
           const mStart = (qQuarter - 1) * 3 + 1
           const qMonths = [mStart, mStart + 1, mStart + 2].map(
-            (m) => `${qYear}-${String(m).padStart(2, "0")}`
+            (monthNum) => `${qYear}-${String(monthNum).padStart(2, "0")}`
           )
 
-          const responses = await Promise.all(
-            qMonths.map((mStr) =>
-              getDataDashBoard({
-                group_code: groupCode,
-                select_type: "Month",
-                select_date: mStr,
-              })
-            )
+          const responses = await getDataDashBoardBatch(
+            qMonths.map((mStr) => ({
+              group_code: groupCode,
+              select_type: "Month" as const,
+              select_date: mStr,
+            }))
           )
 
-          const validResponses = responses.filter((r) => r !== null) as DashboardData[]
-          if (validResponses.length === 0) {
-            setData(null)
-            return
+          const validResponses = responses.filter((r): r is DashboardData => r !== null)
+          if (validResponses.length > 0) {
+            resolvedData = aggregateDashboardResponses(validResponses, qMonths)
           }
-
-          setData(aggregateDashboardResponses(validResponses, qMonths))
         }
 
         // Case 4: Year
@@ -282,23 +282,18 @@ export function GroupDashboardClient({
             yearArray.push(String(y))
           }
 
-          const responses = await Promise.all(
-            yearArray.map((yearStr) =>
-              getDataDashBoard({
-                group_code: groupCode,
-                select_type: "Year",
-                select_date: yearStr,
-              })
-            )
+          const responses = await getDataDashBoardBatch(
+            yearArray.map((yearStr) => ({
+              group_code: groupCode,
+              select_type: "Year" as const,
+              select_date: yearStr,
+            }))
           )
 
-          const validResponses = responses.filter((r) => r !== null) as DashboardData[]
-          if (validResponses.length === 0) {
-            setData(null)
-            return
+          const validResponses = responses.filter((r): r is DashboardData => r !== null)
+          if (validResponses.length > 0) {
+            resolvedData = aggregateDashboardResponses(validResponses, yearArray)
           }
-
-          setData(aggregateDashboardResponses(validResponses, yearArray))
         } else {
           // Single Year -> 12 Monthly bars within that year
           const yearNum = parseInt(date, 10)
@@ -307,23 +302,18 @@ export function GroupDashboardClient({
             (_, i) => `${yearNum}-${String(i + 1).padStart(2, "0")}`
           )
 
-          const responses = await Promise.all(
-            monthArray.map((monthStr) =>
-              getDataDashBoard({
-                group_code: groupCode,
-                select_type: "Month",
-                select_date: monthStr,
-              })
-            )
+          const responses = await getDataDashBoardBatch(
+            monthArray.map((monthStr) => ({
+              group_code: groupCode,
+              select_type: "Month" as const,
+              select_date: monthStr,
+            }))
           )
 
-          const validResponses = responses.filter((r) => r !== null) as DashboardData[]
-          if (validResponses.length === 0) {
-            setData(null)
-            return
+          const validResponses = responses.filter((r): r is DashboardData => r !== null)
+          if (validResponses.length > 0) {
+            resolvedData = aggregateDashboardResponses(validResponses, monthArray)
           }
-
-          setData(aggregateDashboardResponses(validResponses, monthArray))
         }
 
         // Case 5: Single request (Single Day, Single Month, or "Now")
@@ -349,19 +339,30 @@ export function GroupDashboardClient({
           }
         }
 
-        setData(result)
+        resolvedData = result
       }
+
+      if (searchSeqRef.current !== seq) return
+      if (resolvedData) {
+        dashboardCacheRef.current.set(cacheKey, resolvedData)
+      }
+      setData(resolvedData)
     } catch (error) {
+      if (searchSeqRef.current !== seq) return
       console.error("Failed to fetch dashboard data", error)
     } finally {
-      setLoading(false)
+      if (searchSeqRef.current === seq) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
-    if (defaultGroupCode) {
-      handleSearch(defaultGroupCode, "Now", currentMonth)
-    }
+    if (!defaultGroupCode) return
+    const key = `${defaultGroupCode}::Now::${currentMonth}`
+    if (initialSearchKeyRef.current === key) return
+    initialSearchKeyRef.current = key
+    handleSearch(defaultGroupCode, "Now", currentMonth)
   }, [defaultGroupCode, currentMonth, handleSearch])
 
   const handlePrint = async () => {

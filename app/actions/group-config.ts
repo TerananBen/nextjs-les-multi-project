@@ -10,8 +10,11 @@ import {
   LatLongData,
 } from "@/types/group-config"
 import { SearchStreetLightResponse } from "@/types/street-light"
-import { fetchLesApi, fetchMenuApi } from "@/lib/les-api"
+import { fetchLesApi, fetchLesApiDetailed, fetchMenuApi } from "@/lib/les-api"
 import { getGroupConfigApiVersion } from "@/app/actions/api-settings"
+
+const shouldAbortFallback = (status: number): boolean =>
+  status === 429 || status === 401 || status === 403
 
 export async function getListDataGroupAllAction(): Promise<GroupConfigData[]> {
   try {
@@ -152,15 +155,19 @@ export async function getListDataGroupDetailAction(
   try {
     const version = await getGroupConfigApiVersion()
 
-    const data = await fetchLesApi<unknown>(`/api/v${version}/streetlights/groups/detail`, {
-      method: "POST",
-      body: JSON.stringify({
-        group_name: searchGroupName,
-        type_search: "OR",
-      }),
-      skipProject: true,
-    })
+    const primaryRes = await fetchLesApiDetailed<unknown>(
+      `/api/v${version}/streetlights/groups/detail`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          group_name: searchGroupName,
+          type_search: "OR",
+        }),
+        skipProject: true,
+      }
+    )
 
+    const data = primaryRes.ok ? primaryRes.data : null
     let rawDetailList: unknown[] = []
     if (Array.isArray(data)) {
       rawDetailList = data
@@ -193,6 +200,10 @@ export async function getListDataGroupDetailAction(
           total_rtu: String(d.total_rtu ?? d.totalRtu ?? d.TotalRtu ?? "0"),
         }
       })
+    }
+
+    if (!primaryRes.ok && shouldAbortFallback(primaryRes.status)) {
+      return []
     }
 
     // Fallback: search via /api/v${version}/streetlights/groups/search
@@ -268,7 +279,7 @@ export async function getDataLatLongAction(
       }
     }
 
-    const data = await fetchLesApi<GetDataLatLongResponse | LatLongData[]>(
+    const primaryRes = await fetchLesApiDetailed<GetDataLatLongResponse | LatLongData[]>(
       `/api/v${version}/streetlights/getDataLatLong`,
       {
         method: "POST",
@@ -282,6 +293,8 @@ export async function getDataLatLongAction(
       }
     )
 
+    const data = primaryRes.ok ? primaryRes.data : null
+
     if (Array.isArray(data) && data.length > 0) {
       return data
     }
@@ -293,6 +306,10 @@ export async function getDataLatLongAction(
       data.dataReturn.length > 0
     ) {
       return data.dataReturn
+    }
+
+    if (!primaryRes.ok && shouldAbortFallback(primaryRes.status)) {
+      return []
     }
 
     // Fallback: query /api/v${version}/streetlights/groups/search

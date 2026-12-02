@@ -383,26 +383,28 @@ export function PipelineScheduleClient({
             )}
           </div>
 
-          {/* 3.3 Add Configuration Button */}
-          <Button
-            onClick={handleAdd}
-            className="cursor-pointer shrink-0 h-9 px-4 text-xs font-medium shadow-2xs w-full sm:w-auto bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            {t("filter.addConfig")}
-          </Button>
+          {/* 3.3 Add Configuration & View Logs Actions */}
+          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+            <Button
+              onClick={handleAdd}
+              className="cursor-pointer flex-1 sm:flex-none h-9 px-4 text-xs font-medium shadow-2xs bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              {t("filter.addConfig")}
+            </Button>
 
-          {/* Item 4: View Logs Button (Icon only) */}
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setIsLogsOpen(true)}
-            title={t("filter.viewLogs")}
-            aria-label={t("filter.viewLogs")}
-            className="cursor-pointer shrink-0 h-9 w-9 bg-background hover:bg-muted/50 shadow-2xs"
-          >
-            <ScrollText className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
-          </Button>
+            {/* Item 4: View Logs Button (Icon only) */}
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setIsLogsOpen(true)}
+              title={t("filter.viewLogs")}
+              aria-label={t("filter.viewLogs")}
+              className="cursor-pointer shrink-0 h-9 w-9 bg-background hover:bg-muted/50 shadow-2xs"
+            >
+              <ScrollText className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
+            </Button>
+          </div>
         </div>
       </div>
 

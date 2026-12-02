@@ -1,7 +1,7 @@
 "use server"
 
 import { ScheduleItem, ScheduleResponseItem, ResendPayload } from "@/types/schedule-settings"
-import { fetchLesApi, fetchMenuApi } from "@/lib/les-api"
+import { fetchLesApi, fetchLesApiDetailed, fetchMenuApi, fetchMenuApiDetailed } from "@/lib/les-api"
 
 interface RawScheduleItem {
   list_group_name_code?: string | string[] | unknown[]
@@ -100,34 +100,54 @@ function parseDays(raw: unknown): string[] {
   return []
 }
 
-export async function getDataScheduleAction(): Promise<ScheduleItem[]> {
+const shouldFallbackOnStatus = (status: number): boolean => status === 404 || status === 405
+
+export async function getDataScheduleAction(apiVersion?: number): Promise<ScheduleItem[]> {
   try {
-    let data = await fetchMenuApi<unknown>(
+    const primaryRes = await fetchMenuApiDetailed<unknown>(
       "control_schedule",
       "/streetlights/settings/schedule-multisensor",
       {
         method: "GET",
+        apiVersion,
       }
     )
 
-    if (!data) {
-      data = await fetchLesApi<unknown>("/api/v1/streetlights/settings/schedule-multisensor", {
-        method: "GET",
-      })
+    let data: unknown = primaryRes.ok ? primaryRes.data : null
+    let lastStatus = primaryRes.status
+
+    if (!primaryRes.ok && shouldFallbackOnStatus(lastStatus) && primaryRes.apiVersion !== 1) {
+      const v1Res = await fetchLesApiDetailed<unknown>(
+        "/api/v1/streetlights/settings/schedule-multisensor",
+        {
+          method: "GET",
+        }
+      )
+      data = v1Res.ok ? v1Res.data : null
+      lastStatus = v1Res.status
     }
 
-    if (!data) {
-      data = await fetchLesApi<unknown>("/api/v1/streetlights/settings/get-schedule-multisensor", {
-        method: "POST",
-        body: JSON.stringify({}),
-      })
+    if (!data && shouldFallbackOnStatus(lastStatus)) {
+      const postRes = await fetchLesApiDetailed<unknown>(
+        "/api/v1/streetlights/settings/get-schedule-multisensor",
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        }
+      )
+      data = postRes.ok ? postRes.data : null
+      lastStatus = postRes.status
     }
 
-    if (!data) {
-      data = await fetchLesApi<unknown>("/StreetLight/getDataScheduleMultiSensor", {
-        method: "POST",
-        body: JSON.stringify({}),
-      })
+    if (!data && shouldFallbackOnStatus(lastStatus)) {
+      const legacyRes = await fetchLesApiDetailed<unknown>(
+        "/StreetLight/getDataScheduleMultiSensor",
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        }
+      )
+      data = legacyRes.ok ? legacyRes.data : null
     }
 
     let rawItems: RawScheduleItem[] = []

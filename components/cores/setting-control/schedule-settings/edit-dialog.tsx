@@ -615,7 +615,7 @@ export function EditScheduleDialog({
 
                 <div className="border rounded-xl shadow-sm overflow-hidden bg-background">
                   {/* Table Header */}
-                  <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_36px] sm:grid-cols-[1fr_1fr_60px] gap-2 sm:gap-4 bg-indigo-50/50 dark:bg-indigo-950/20 px-2.5 py-2.5 sm:p-3 text-xs font-semibold text-indigo-900 dark:text-indigo-200 uppercase tracking-wider border-b border-indigo-100 dark:border-indigo-900">
+                  <div className="grid grid-cols-[minmax(0,1fr)_84px_32px] sm:grid-cols-[1fr_1fr_60px] gap-2 sm:gap-4 bg-indigo-50/50 dark:bg-indigo-950/20 px-2.5 py-2.5 sm:p-3 text-xs font-semibold text-indigo-900 dark:text-indigo-200 uppercase tracking-wider border-b border-indigo-100 dark:border-indigo-900">
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 truncate">
                       <Clock className="w-3 h-3 shrink-0" />
                       <span className="truncate">{t("workTimeHeader")}</span>
@@ -644,14 +644,14 @@ export function EditScheduleDialog({
                       {sceneFields.map((field, index) => (
                         <div
                           key={field.id}
-                          className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_36px] sm:grid-cols-[1fr_1fr_60px] px-2.5 py-2.5 sm:p-3 items-start gap-2 sm:gap-4 hover:bg-muted/30 transition-colors group"
+                          className="grid grid-cols-[minmax(0,1fr)_84px_32px] sm:grid-cols-[1fr_1fr_60px] px-2.5 py-2.5 sm:p-3 items-start gap-2 sm:gap-4 hover:bg-muted/30 transition-colors group"
                         >
-                          <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
                             <Input
                               {...form.register(`listScenes.${index}.time`)}
                               type="time"
                               className={cn(
-                                "cursor-pointer h-9 w-full min-w-0 px-2 sm:px-3 text-xs sm:text-sm font-medium border-input focus:border-indigo-500 bg-background",
+                                "appearance-none [-webkit-appearance:none] flex items-center box-border cursor-pointer h-9 w-full max-w-full min-w-0 px-2.5 sm:px-3 py-1 text-sm font-medium border-input focus:border-indigo-500 bg-background [&::-webkit-date-and-time-value]:text-left",
                                 form.formState.errors.listScenes?.[index]?.time &&
                                   "border-destructive"
                               )}
@@ -662,24 +662,22 @@ export function EditScheduleDialog({
                               </span>
                             )}
                           </div>
-                          <div className="relative flex flex-col gap-1 min-w-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className="flex-1 min-w-0 relative">
-                                <Input
-                                  {...form.register(`listScenes.${index}.dim`)}
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  className={cn(
-                                    "h-9 w-full min-w-0 px-2 pr-6 sm:px-3 sm:pr-8 text-xs sm:text-sm bg-background border-input focus:border-indigo-500",
-                                    form.formState.errors.listScenes?.[index]?.dim &&
-                                      "border-destructive"
-                                  )}
-                                />
-                                <span className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground select-none">
-                                  %
-                                </span>
-                              </div>
+                          <div className="relative flex flex-col gap-1 min-w-0 overflow-hidden">
+                            <div className="relative w-full min-w-0">
+                              <Input
+                                {...form.register(`listScenes.${index}.dim`)}
+                                type="number"
+                                min="0"
+                                max="100"
+                                className={cn(
+                                  "h-9 w-full max-w-full min-w-0 px-2 pr-6 sm:px-3 sm:pr-8 text-sm bg-background border-input focus:border-indigo-500",
+                                  form.formState.errors.listScenes?.[index]?.dim &&
+                                    "border-destructive"
+                                )}
+                              />
+                              <span className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground select-none pointer-events-none">
+                                %
+                              </span>
                             </div>
                             {form.formState.errors.listScenes?.[index]?.dim && (
                               <span className="text-xs text-red-500 ml-1">
@@ -687,7 +685,7 @@ export function EditScheduleDialog({
                               </span>
                             )}
                           </div>
-                          <div className="flex justify-center items-center h-full pt-0.5">
+                          <div className="flex justify-center items-center h-9">
                             <Button
                               type="button"
                               variant="ghost"

@@ -1,16 +1,13 @@
 "use client"
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import dynamic from "next/dynamic"
 import FilterSidebar from "./filter-sidebar"
-import {
-  getListDataGroupAction,
-  getListDataIMSIAction,
-  getListDataStreetLightNameAction,
-  getDataLatLongSearchAction,
-  LatLongData,
-} from "@/app/actions/map-actions"
+import { getDataLatLongSearchAction, LatLongData } from "@/app/actions/map-actions"
 import { Loader2 } from "lucide-react"
 import { useTranslations } from "next-intl"
+
+const EMPTY_GROUPS: { groupCode: string; groupName: string }[] = []
+const EMPTY_DEVICES: LatLongData[] = []
 
 interface MapGlobalClientProps {
   defaultLat?: string
@@ -20,6 +17,8 @@ interface MapGlobalClientProps {
   mapMode?: "online" | "offline"
   mapOfflineUrl?: string
   googleMapsApiKey?: string
+  initialGroups?: { groupCode: string; groupName: string }[]
+  initialDevices?: LatLongData[]
 }
 
 // Dynamic import for MapContainer to avoid SSR issues with Leaflet
@@ -40,61 +39,94 @@ export default function MapGlobalClient({
   iconScale,
   mapMode,
   mapOfflineUrl,
+  initialGroups = EMPTY_GROUPS,
+  initialDevices = EMPTY_DEVICES,
 }: MapGlobalClientProps) {
   const t = useTranslations("MapGlobal")
   const [searchType, setSearchType] = useState<"group" | "imsi" | "street_light_name">("group")
   const [searchValue, setSearchValue] = useState<string>("ALL")
   const [statusFilter, setStatusFilter] = useState<string>("all")
 
-  // Data Options
-  const [groupOptions, setGroupOptions] = useState<{ groupCode: string; groupName: string }[]>([])
-  const [imsiOptions, setImsiOptions] = useState<string[]>([])
-  const [nameOptions, setNameOptions] = useState<string[]>([])
+  // Derive IMSI and Name options directly from SSR initialDevices (same logic as server helpers)
+  const groupOptions = initialGroups
+  const imsiOptions = useMemo(() => {
+    const imsis = initialDevices
+      .map((d) => d.imsi?.trim())
+      .filter((imsi): imsi is string => Boolean(imsi))
+    return Array.from(new Set(imsis))
+  }, [initialDevices])
+  const nameOptions = useMemo(() => {
+    const names = initialDevices
+      .map((d) => (d.street_light_name || d.name_pole || "").trim())
+      .filter((name): name is string => Boolean(name))
+    return Array.from(new Set(names))
+  }, [initialDevices])
 
   // Map Data
-  const [devices, setDevices] = useState<LatLongData[]>([])
+  const [devices, setDevices] = useState<LatLongData[]>(initialDevices)
   const [isLoading, setIsLoading] = useState(false)
+  const searchSeqRef = useRef(0)
 
-  // Initial Data Load
   useEffect(() => {
-    const loadOptions = async () => {
-      const [groups, imsis, names] = await Promise.all([
-        getListDataGroupAction(),
-        getListDataIMSIAction(),
-        getListDataStreetLightNameAction(),
-      ])
-      setGroupOptions(groups)
-      setImsiOptions(imsis)
-      setNameOptions(names)
-    }
-    loadOptions()
-  }, [])
+    setDevices(initialDevices)
+    setSearchType("group")
+    setSearchValue("ALL")
+  }, [initialDevices])
 
-  const handleSearch = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      let searchValues = [searchValue]
-      if (searchType === "group" && searchValue !== "ALL") {
-        const matched = groupOptions.find(
-          (g) => g.groupName === searchValue || g.groupCode === searchValue
-        )
-        if (matched) {
-          searchValues = [matched.groupCode, matched.groupName]
+  const executeSearch = useCallback(
+    async (nextType: "group" | "imsi" | "street_light_name", nextValue: string) => {
+      const seq = ++searchSeqRef.current
+      setIsLoading(true)
+      try {
+        let searchValues = [nextValue]
+        let skipGroupLookup = false
+        if (nextType === "group" && nextValue !== "ALL") {
+          const matched = groupOptions.find(
+            (g) => g.groupName === nextValue || g.groupCode === nextValue
+          )
+          if (matched) {
+            searchValues = Array.from(
+              new Set([matched.groupCode, matched.groupName].filter(Boolean))
+            )
+            skipGroupLookup = true
+          }
+        }
+        const result = await getDataLatLongSearchAction(nextType, searchValues, "all", "rtu", {
+          skipGroupLookup,
+        })
+        if (searchSeqRef.current !== seq) return
+        setDevices(result)
+      } catch (error) {
+        if (searchSeqRef.current !== seq) return
+        console.error("Search failed", error)
+      } finally {
+        if (searchSeqRef.current === seq) {
+          setIsLoading(false)
         }
       }
-      const result = await getDataLatLongSearchAction(searchType, searchValues, "all")
-      setDevices(result)
-    } catch (error) {
-      console.error("Search failed", error)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [searchType, searchValue, groupOptions])
+    },
+    [groupOptions]
+  )
 
-  // Load map data on mount and whenever search criteria change
-  useEffect(() => {
-    handleSearch()
-  }, [handleSearch])
+  const handleSearchTypeChange = useCallback(
+    (nextType: "group" | "imsi" | "street_light_name") => {
+      setSearchType(nextType)
+      if (searchValue !== "ALL") {
+        setSearchValue("ALL")
+        executeSearch(nextType, "ALL")
+      }
+    },
+    [searchValue, executeSearch]
+  )
+
+  const handleSearchValueChange = useCallback(
+    (nextValue: string) => {
+      if (nextValue === searchValue) return
+      setSearchValue(nextValue)
+      executeSearch(searchType, nextValue)
+    },
+    [searchType, searchValue, executeSearch]
+  )
 
   const filteredDevices = useMemo(() => {
     if (!statusFilter || statusFilter === "all") return devices
@@ -130,12 +162,9 @@ export default function MapGlobalClient({
       {/* Header / Filter Bar */}
       <FilterSidebar
         searchType={searchType}
-        setSearchType={(val) => {
-          setSearchType(val)
-          setSearchValue("ALL")
-        }}
+        setSearchType={handleSearchTypeChange}
         searchValue={searchValue}
-        setSearchValue={setSearchValue}
+        setSearchValue={handleSearchValueChange}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
         dataOptions={currentOptions()}

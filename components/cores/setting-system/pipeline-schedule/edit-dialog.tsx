@@ -295,12 +295,18 @@ export function EditScheduleDialog({
     }
   }, [open, item, projects, pipelineProjects, form, mapProjectItem, getDefaultNotificationProjects])
 
+  const formatProjectOptionLabel = React.useCallback((p: ProjectConfig) => {
+    const code = p.code?.trim()
+    return code ? `${p.name} (${code})` : p.name
+  }, [])
+
   // Select project and display its name
   const handleAddProject = React.useCallback(
     (projNameOrId: string) => {
       if (!projNameOrId) return
       const proj = projects.find(
         (p) =>
+          formatProjectOptionLabel(p) === projNameOrId ||
           p.name === projNameOrId ||
           p.id === projNameOrId ||
           p.code === projNameOrId ||
@@ -329,7 +335,7 @@ export function EditScheduleDialog({
       })
       setSelectedProjectToAdd("")
     },
-    [projects, form, append]
+    [projects, form, append, formatProjectOptionLabel]
   )
 
   // Trigger API only when in Edit mode (item !== null) AND the project has an existing saved backend ID
@@ -561,11 +567,14 @@ export function EditScheduleDialog({
                         <ComboboxContent searchPlaceholder={t("searchProjectPlaceholder")}>
                           <ComboboxEmpty>{t("noProjectFound")}</ComboboxEmpty>
                           <ComboboxList>
-                            {projects.map((p) => (
-                              <ComboboxItem key={p.id} value={p.name} showCheck={false}>
-                                {p.name}
-                              </ComboboxItem>
-                            ))}
+                            {projects.map((p) => {
+                              const label = formatProjectOptionLabel(p)
+                              return (
+                                <ComboboxItem key={p.id} value={label} showCheck={false}>
+                                  {label}
+                                </ComboboxItem>
+                              )
+                            })}
                           </ComboboxList>
                         </ComboboxContent>
                       </Combobox>

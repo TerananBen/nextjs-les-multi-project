@@ -598,7 +598,7 @@
       "logPower": "ประวัติกำลังไฟ",
       "logControl": "ประวัติคำสั่ง",
       "automatic": "อัตโนมัติ",
-      "refreshSuccess": "อัปเดตกำลังไฟสำเร็จ",
+      "refreshSuccess": "ดึงข้อมูลกำลังล่าสุดสำเร็จ",
       "refreshFailed": "อัปเดตกำลังไฟไม่สำเร็จ",
       "refreshError": "เกิดข้อผิดพลาดในการอัปเดต",
       "errorConfigMissing": "ไม่พบการตั้งค่าอุปกรณ์",

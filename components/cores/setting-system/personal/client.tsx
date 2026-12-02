@@ -137,22 +137,32 @@ export function PersonalClient({
     setData(initialData)
   }, [initialData])
 
-  // Convert roles to a flat list for select
+  // Convert client roles to a flat list for select (scoped to selected project when applicable)
   const flattenedRoles = React.useMemo(() => {
-    const list = roles.map((roleObj) => {
-      if ("id" in roleObj && "name" in roleObj) {
-        const item = roleObj as unknown as { id: string; name: string }
-        return { id: String(item.id), name: String(item.name) }
-      }
-      const id = Object.keys(roleObj)[0]
-      const name = roleObj[id]
-      return { id, name }
-    })
+    const targetProjectKey = isSuperAdmin ? projectFilter : currentProjectId || "ALL"
+    const scopedProjectRoles =
+      targetProjectKey !== "ALL"
+        ? rolesByProject[targetProjectKey] || rolesByProject[targetProjectKey.toLowerCase()]
+        : undefined
+
+    const sourceList =
+      scopedProjectRoles && scopedProjectRoles.length > 0
+        ? scopedProjectRoles.map((r) => ({ id: String(r.id), name: String(r.name) }))
+        : roles.map((roleObj) => {
+            if ("id" in roleObj && "name" in roleObj) {
+              const item = roleObj as unknown as { id: string; name: string }
+              return { id: String(item.id), name: String(item.name) }
+            }
+            const id = Object.keys(roleObj)[0]
+            const name = roleObj[id]
+            return { id, name }
+          })
+
     if (!isSuperAdmin) {
-      return list.filter((r) => !r.name.toLowerCase().includes("superadmin"))
+      return sourceList.filter((r) => !r.name.toLowerCase().includes("superadmin"))
     }
-    return list
-  }, [roles, isSuperAdmin])
+    return sourceList
+  }, [roles, rolesByProject, projectFilter, currentProjectId, isSuperAdmin])
 
   // Filter Logic: Search + Project + Role + Status + Last Login Date/Time
   const filteredData = React.useMemo(() => {
@@ -219,7 +229,10 @@ export function PersonalClient({
 
       if (roleFilter !== "ALL") {
         const itemRoleId = item.roles_id ? String(item.roles_id) : ""
-        if (itemRoleId !== roleFilter) {
+        const matchesProjectRole =
+          Array.isArray(item.project_roles) &&
+          item.project_roles.some((pr) => String(pr.role_id) === roleFilter)
+        if (itemRoleId !== roleFilter && !matchesProjectRole) {
           return false
         }
       }
@@ -463,7 +476,13 @@ export function PersonalClient({
         >
           {/* Project Filter - Superadmin Only */}
           {isSuperAdmin && (
-            <Select value={projectFilter} onValueChange={setProjectFilter}>
+            <Select
+              value={projectFilter}
+              onValueChange={(value) => {
+                setProjectFilter(value)
+                setRoleFilter("ALL")
+              }}
+            >
               <SelectTrigger className="h-9 w-full bg-background cursor-pointer text-xs">
                 <SelectValue placeholder={t("filter.allProjects")} />
               </SelectTrigger>

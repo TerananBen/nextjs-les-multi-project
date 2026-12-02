@@ -11,7 +11,7 @@ import {
 import { fetchNestJs } from "@/lib/nestjs"
 import { getAuthToken } from "@/lib/auth-cookies"
 import { getActiveProjectCode } from "@/lib/project"
-import { canEditTargetRole } from "@/lib/role-hierarchy"
+import { canEditTargetRole, isSuperAdminRole } from "@/lib/role-hierarchy"
 import { getCurrentUser } from "@/app/actions/auth"
 import { DEFAULT_PROJECT } from "@/config/projects"
 import { DEFAULT_SYSTEM_MENUS } from "@/config/menus"
@@ -91,7 +91,7 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
   const cookieStore = await cookies()
   const token = await getAuthToken(cookieStore)
   const targetRoleId = roleId
-  const activeProjectId = cookieStore.get("current_project")?.value || DEFAULT_PROJECT
+  const activeProjectId = (await getActiveProjectCode()) || DEFAULT_PROJECT
 
   let menuList: MenuData[] = []
 
@@ -99,7 +99,10 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
   if (token) {
     try {
       const nestData = await fetchNestJs<NestMatrixResponse | MenuData[] | GetMenuResponse>(
-        `/api/permissions/matrix/${encodeURIComponent(targetRoleId)}`
+        `/api/permissions/matrix/${encodeURIComponent(targetRoleId)}`,
+        {
+          headers: activeProjectId ? { "X-Project-Name": activeProjectId } : undefined,
+        }
       )
       if (nestData) {
         if (Array.isArray(nestData)) {
@@ -205,28 +208,44 @@ export async function settingMenuAction(
   const cookieStore = await cookies()
   const token = await getAuthToken(cookieStore)
   const targetRoleId = roleId
-  const activeProjectId = cookieStore.get("current_project")?.value || DEFAULT_PROJECT
+  const activeProjectId = (await getActiveProjectCode()) || DEFAULT_PROJECT
 
   // Role hierarchy guard: prevent lower roles from modifying higher roles
-  const [currentUser, projectRoles] = await Promise.all([
-    getCurrentUser(),
-    getKeycloakRolesAction(),
-  ])
-  let targetRole = projectRoles.find(
-    (r) => r.id === roleId || r.code === roleId || r.name === roleId
-  )
-  if (!targetRole) {
-    const realmRoles = await getRealmRolesAction()
-    targetRole = realmRoles.find((r) => r.id === roleId || r.code === roleId || r.name === roleId)
-  }
-  if (!canEditTargetRole(currentUser?.userRole, targetRole ?? roleId)) {
-    return {
-      result: false,
-      apiName: "Role Hierarchy Guard",
-      dateTime: new Date().toISOString(),
-      dataReturn: false,
+  const currentUser = await getCurrentUser()
+  const isActorSuperAdmin = isSuperAdminRole(currentUser?.userRole)
+  let targetRole: KeycloakRoleItem | undefined
+
+  if (!isActorSuperAdmin) {
+    const projectRoles = await getKeycloakRolesAction()
+    targetRole = projectRoles.find(
+      (r) => r.id === roleId || r.code === roleId || r.name === roleId
+    )
+    if (!targetRole) {
+      const realmRoles = await getRealmRolesAction()
+      targetRole = realmRoles.find(
+        (r) => r.id === roleId || r.code === roleId || r.name === roleId
+      )
+    }
+    if (!canEditTargetRole(currentUser?.userRole, targetRole ?? roleId)) {
+      return {
+        result: false,
+        apiName: "Role Hierarchy Guard",
+        dateTime: new Date().toISOString(),
+        dataReturn: false,
+      }
     }
   }
+
+  const normalizedUserRoles = (currentUser?.userRole || "")
+    .split(",")
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean)
+  const targetIdentifiers = [roleId, targetRole?.id, targetRole?.name, targetRole?.code]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => v.trim().toLowerCase())
+  const isEditingOwnRole =
+    !isActorSuperAdmin &&
+    normalizedUserRoles.some((userRole) => targetIdentifiers.includes(userRole))
 
   // Persist in memory for instant feedback and reliability
   try {
@@ -270,15 +289,18 @@ export async function settingMenuAction(
         "/api/permissions/matrix",
         {
           method: "PUT",
+          headers: activeProjectId ? { "X-Project-Name": activeProjectId } : undefined,
           body: JSON.stringify(payload),
         }
       )
 
       if (nestResult) {
         const isSuccess = Boolean(nestResult.result || nestResult.success)
-        try {
-          revalidatePath("/", "layout")
-        } catch {}
+        if (isSuccess && isEditingOwnRole) {
+          try {
+            revalidatePath("/", "layout")
+          } catch {}
+        }
         return {
           result: isSuccess,
           apiName: "NestJS /api/permissions/matrix",

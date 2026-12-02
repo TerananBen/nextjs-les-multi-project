@@ -1,7 +1,7 @@
-import { getKeycloakRolesAction } from "@/app/actions/menu-settings"
+import { getDataMenuAction, getKeycloakRolesAction } from "@/app/actions/menu-settings"
 import { getCurrentUser } from "@/app/actions/auth"
 import { PermissionsClient } from "@/components/cores/setting-system/permission/client"
-import { isSuperAdminRole } from "@/lib/role-hierarchy"
+import { canEditTargetRole, isSuperAdminRole } from "@/lib/role-hierarchy"
 import { getTranslations } from "next-intl/server"
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
@@ -25,10 +25,18 @@ export default async function PermissionPage() {
     ? initialRoles
     : initialRoles.filter((r) => !isSuperAdminRole(r))
 
+  const defaultRole =
+    filteredRoles.find((r) => canEditTargetRole(currentUserRole, r, isSuperAdmin)) ||
+    filteredRoles[0]
+  const initialSelectedRole = defaultRole?.id || ""
+  const initialMenuData = initialSelectedRole ? await getDataMenuAction(initialSelectedRole) : []
+
   return (
     <div className="flex flex-1 flex-col gap-3 p-3 md:p-3">
       <PermissionsClient
         initialRoles={filteredRoles}
+        initialSelectedRole={initialSelectedRole}
+        initialMenuData={initialMenuData}
         isSuperAdmin={isSuperAdmin}
         currentUserRole={currentUserRole}
       />

@@ -5,20 +5,17 @@ import {
   registerProject,
   unregisterProject,
   DEFAULT_PROJECT,
-  normalizeNestProject,
   resolveProjectUuid,
 } from "@/config/projects"
-import type { ProjectConfig, ColorPreset, NestProjectRaw } from "@/config/projects"
+import type { ProjectConfig, ColorPreset } from "@/config/projects"
 import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
+import { fetchDbProjects, invalidateProjectsCache } from "@/lib/project"
 
-export async function getProjectsList(): Promise<ProjectConfig[]> {
-  // Fetch directly from Backend API
+export async function getProjectsList(forceRefresh = false): Promise<ProjectConfig[]> {
   try {
-    const nestProjects = await fetchNestJs<NestProjectRaw[]>("/api/projects", { skipProject: true })
-    if (nestProjects && Array.isArray(nestProjects) && nestProjects.length > 0) {
-      const mapped = nestProjects.map((p) => normalizeNestProject(p))
-      mapped.forEach((p) => registerProject(p))
-      return mapped
+    const cachedProjects = await fetchDbProjects(undefined, { forceRefresh })
+    if (cachedProjects.length > 0) {
+      return cachedProjects
     }
   } catch (e) {
     console.error("Error fetching projects from backend:", e)
@@ -138,6 +135,7 @@ export async function saveProject(
       const finalId = (nestRes as { id?: string }).id || id
       const finalConfig = { ...config, id: finalId, uuid: finalId, code }
       registerProject(finalConfig)
+      invalidateProjectsCache()
 
       // Auto-initialize default API settings (version 1) for newly added project
       if (payload.actionData === "ADD") {
@@ -185,6 +183,7 @@ export async function deleteProject(id: string): Promise<{ result: boolean; mess
     if (nestRes) {
       unregisterProject(cleanId)
       unregisterProject(targetId)
+      invalidateProjectsCache()
       return { result: true }
     }
   } catch (e) {

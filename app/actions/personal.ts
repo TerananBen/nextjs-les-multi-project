@@ -93,10 +93,9 @@ export async function getPersonalList(
   if (token) {
     try {
       const usersUrl = projectIdOverride === "ALL" ? "/api/users?project_id=ALL" : "/api/users"
-      const [users, keycloakRoles, realmRoles, projects] = await Promise.all([
+      const [users, keycloakRoles, projects] = await Promise.all([
         fetchNestJs<NestUserResponse[]>(usersUrl),
         getKeycloakRolesAction(),
-        getRealmRolesAction(),
         getProjectsList(),
       ])
 
@@ -109,7 +108,6 @@ export async function getPersonalList(
         })
 
         const roleMap = new Map<string, string>()
-        realmRoles.forEach((r) => roleMap.set(r.id, r.name))
         keycloakRoles.forEach((r) => roleMap.set(r.id, r.name))
 
         const roleList: RoleItem[] = Array.from(roleMap.entries()).map(([id, name]) => ({

@@ -267,14 +267,14 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[95vw] md:max-w-[95vw] lg:max-w-[50vw] h-[95vh] md:h-[85vh] flex flex-col p-0 gap-0 overflow-hidden">
-          <DialogHeader className="px-6 py-4 border-b shrink-0 text-left">
-            <DialogTitle className="text-lg font-semibold flex items-center justify-start gap-2 text-left">
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] sm:max-w-[95vw] md:max-w-[95vw] lg:max-w-[50vw] h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] md:h-[85dvh] md:max-h-[85dvh] flex flex-col p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-4 py-3 pr-12 sm:px-6 sm:py-4 sm:pr-12 border-b shrink-0 text-left">
+            <DialogTitle className="text-base sm:text-lg font-semibold flex items-center justify-start gap-2 text-left">
               <Edit className="h-5 w-5 text-primary shrink-0" />
               {t("title")}
             </DialogTitle>
             <DialogDescription className="sr-only">{t("title")}</DialogDescription>
-            <div className="text-sm text-muted-foreground text-left">
+            <div className="text-xs sm:text-sm text-muted-foreground text-left truncate">
               {t("groupLabel", { defaultValue: "กลุ่ม" })}:{" "}
               <span className="font-medium text-foreground">{group.group_name}</span>
               {group.sub_district && group.sub_district !== "-" ? (
@@ -283,8 +283,8 @@ export function AddDeviceDialog({ open, onOpenChange, group }: AddDeviceDialogPr
             </div>
           </DialogHeader>
 
-          <div className="p-4 sm:p-5 flex flex-col flex-1 min-h-0 gap-4 overflow-hidden">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-4 w-full">
+          <div className="p-3 sm:p-5 flex flex-col flex-1 min-h-0 gap-3 sm:gap-4 overflow-hidden">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 md:gap-4 w-full">
               <div className="relative flex-1 w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input

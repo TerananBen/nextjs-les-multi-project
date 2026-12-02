@@ -30,14 +30,27 @@ const EXCLUDED_MENUS = new Set([
   "v_projectsetting",
 ])
 
+const EMPTY_ROLES: KeycloakRoleItem[] = []
+const EMPTY_MENU_DATA: MenuData[] = []
+
+const filterExcludedMenus = (items: MenuData[]): MenuData[] =>
+  items.filter((item) => {
+    const raw = (item.menu_name || "").toLowerCase()
+    return !EXCLUDED_MENUS.has(raw)
+  })
+
 interface PermissionsClientProps {
   initialRoles?: KeycloakRoleItem[]
+  initialSelectedRole?: string
+  initialMenuData?: MenuData[]
   isSuperAdmin?: boolean
   currentUserRole?: string
 }
 
 export function PermissionsClient({
-  initialRoles = [],
+  initialRoles = EMPTY_ROLES,
+  initialSelectedRole = "",
+  initialMenuData = EMPTY_MENU_DATA,
   isSuperAdmin = false,
   currentUserRole = "",
 }: PermissionsClientProps) {
@@ -65,14 +78,29 @@ export function PermissionsClient({
     [currentUserRole, isSuperAdmin]
   )
 
+  const initialFilteredMenuData = React.useMemo(
+    () => filterExcludedMenus(initialMenuData),
+    [initialMenuData]
+  )
+
   // Roles Definition from Keycloak
   const [roles, setRoles] = React.useState<KeycloakRoleItem[]>(displayedRoles)
-  const [selectedRole, setSelectedRole] = React.useState<string>(() =>
-    pickDefaultRoleId(displayedRoles)
+  const [selectedRole, setSelectedRole] = React.useState<string>(
+    () => initialSelectedRole || pickDefaultRoleId(displayedRoles)
   )
-  const [data, setData] = React.useState<MenuData[]>([])
+  const [data, setData] = React.useState<MenuData[]>(initialFilteredMenuData)
   const [loading, setLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
+
+  // Client-side cache per roleId to avoid refetching when switching between viewed roles
+  const menuCacheRef = React.useRef<Map<string, MenuData[]>>(new Map())
+  const hasFetchedRolesFallbackRef = React.useRef(false)
+  const fetchRequestIdRef = React.useRef(0)
+  const fetchErrorTextRef = React.useRef(t("fetchError"))
+
+  React.useEffect(() => {
+    fetchErrorTextRef.current = t("fetchError")
+  }, [t])
 
   // Fetch Keycloak Roles if not provided or sync with initialRoles
   React.useEffect(() => {
@@ -88,6 +116,10 @@ export function PermissionsClient({
       }
       return
     }
+
+    if (hasFetchedRolesFallbackRef.current) return
+    hasFetchedRolesFallbackRef.current = true
+
     const fetchRoles = async () => {
       try {
         const roleList = await getKeycloakRolesAction()
@@ -145,7 +177,11 @@ export function PermissionsClient({
         const result = await settingMenuAction(selectedRole, jsonValue)
 
         if (result && result.result) {
-          setData((prevData) => prevData.map((d) => (d.menu_id === item.menu_id ? updatedItem : d)))
+          setData((prevData) => {
+            const nextData = prevData.map((d) => (d.menu_id === item.menu_id ? updatedItem : d))
+            menuCacheRef.current.set(selectedRole, nextData)
+            return nextData
+          })
           toast.success(t("saveSuccess"), { id: "menu-setting-toast" })
         } else if (result?.apiName === "Role Hierarchy Guard") {
           toast.error(t("higherRoleReadOnly"), { id: "menu-setting-toast" })
@@ -163,28 +199,49 @@ export function PermissionsClient({
   // Columns
   const columns = usePermissionsColumns(handleToggle, canEditSelectedRole)
 
-  // Fetch Data
+  // Fetch Data (uses SSR initial data & client cache per roleId to minimize API calls)
   React.useEffect(() => {
+    if (!selectedRole) return
+
+    if (
+      selectedRole === initialSelectedRole &&
+      initialFilteredMenuData.length > 0 &&
+      !menuCacheRef.current.has(selectedRole)
+    ) {
+      menuCacheRef.current.set(selectedRole, initialFilteredMenuData)
+    }
+
+    const cached = menuCacheRef.current.get(selectedRole)
+    if (cached) {
+      setData(cached)
+      setLoading(false)
+      return
+    }
+
+    const requestId = ++fetchRequestIdRef.current
     const fetchData = async () => {
-      if (!selectedRole) return
       setLoading(true)
       try {
         const result = await getDataMenuAction(selectedRole)
-        const filtered = result.filter((item) => {
-          const raw = (item.menu_name || "").toLowerCase()
-          return !EXCLUDED_MENUS.has(raw)
-        })
+        if (fetchRequestIdRef.current !== requestId) return
+        const filtered = filterExcludedMenus(result)
+        if (filtered.length > 0) {
+          menuCacheRef.current.set(selectedRole, filtered)
+        }
         setData(filtered)
       } catch (error) {
+        if (fetchRequestIdRef.current !== requestId) return
         console.error("Failed to fetch menu data", error)
-        toast.error(t("fetchError"))
+        toast.error(fetchErrorTextRef.current)
       } finally {
-        setLoading(false)
+        if (fetchRequestIdRef.current === requestId) {
+          setLoading(false)
+        }
       }
     }
 
     fetchData()
-  }, [selectedRole, t])
+  }, [selectedRole, initialSelectedRole, initialFilteredMenuData])
 
   // Filter Data (Searches both raw key name and translated display name)
   const filteredData = React.useMemo(() => {

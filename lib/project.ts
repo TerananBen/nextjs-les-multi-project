@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { cookies, headers } from "next/headers"
 import {
   getProjectById,
@@ -21,6 +22,15 @@ import {
 import { getAuthToken } from "@/lib/auth-cookies"
 
 const BACKEND_BASE_URL = process.env.API_URL || "http://localhost:5000"
+const DB_PROJECTS_CACHE_TTL_MS = 60_000
+
+let dbProjectsCache: { data: ProjectConfig[]; expiresAt: number } | null = null
+let inFlightDbProjects: Promise<ProjectConfig[]> | null = null
+
+export const invalidateProjectsCache = (): void => {
+  dbProjectsCache = null
+  inFlightDbProjects = null
+}
 
 const fetchIamWithUserToken = async (
   url: string,
@@ -81,30 +91,62 @@ export const resolveProjectFromHost = async (hostHeader?: string): Promise<strin
 }
 
 /**
- * Fetch all projects via Backend API and sync to memory registry
+ * Fetch all projects via Backend API and sync to memory registry (TTL cached + deduplicated)
  */
-export const fetchDbProjects = async (accessTokenOverride?: string): Promise<ProjectConfig[]> => {
-  try {
-    const res = await fetchIamWithUserToken(
-      `${BACKEND_BASE_URL}/api/iam/projects`,
-      accessTokenOverride
-    )
-    if (!res) {
-      return getAllProjects()
-    }
-    if (res.ok) {
-      const data = (await res.json()) as NestProjectRaw[]
-      if (Array.isArray(data) && data.length > 0) {
-        const configs = data.map(normalizeNestProject)
-        configs.forEach((c) => registerProject(c))
-        return configs
-      }
-    }
-  } catch (error) {
-    console.warn("[Project Registry] Warning: Backend API lookup for projects failed:", error)
+export const fetchDbProjects = async (
+  accessTokenOverride?: string,
+  options?: { forceRefresh?: boolean }
+): Promise<ProjectConfig[]> => {
+  const forceRefresh = Boolean(options?.forceRefresh)
+  const now = Date.now()
+
+  if (!forceRefresh && dbProjectsCache && now < dbProjectsCache.expiresAt) {
+    return dbProjectsCache.data
   }
 
-  return getAllProjects()
+  if (!forceRefresh && !accessTokenOverride && inFlightDbProjects) {
+    return inFlightDbProjects
+  }
+
+  const runFetch = async (): Promise<ProjectConfig[]> => {
+    try {
+      const res = await fetchIamWithUserToken(
+        `${BACKEND_BASE_URL}/api/iam/projects`,
+        accessTokenOverride
+      )
+      if (!res) {
+        return dbProjectsCache?.data || getAllProjects()
+      }
+      if (res.ok) {
+        const data = (await res.json()) as NestProjectRaw[]
+        if (Array.isArray(data) && data.length > 0) {
+          const configs = data.map(normalizeNestProject)
+          configs.forEach((c) => registerProject(c))
+          dbProjectsCache = {
+            data: configs,
+            expiresAt: Date.now() + DB_PROJECTS_CACHE_TTL_MS,
+          }
+          return configs
+        }
+      }
+    } catch (error) {
+      console.warn("[Project Registry] Warning: Backend API lookup for projects failed:", error)
+    }
+
+    return dbProjectsCache?.data || getAllProjects()
+  }
+
+  if (accessTokenOverride) {
+    return runFetch()
+  }
+
+  const pending = runFetch().finally(() => {
+    if (inFlightDbProjects === pending) {
+      inFlightDbProjects = null
+    }
+  })
+  inFlightDbProjects = pending
+  return pending
 }
 
 export const getUserProjectIds = async (): Promise<string[]> => {
@@ -148,7 +190,7 @@ export const getUserProjectIds = async (): Promise<string[]> => {
   return [resolveProjectUuid(DEFAULT_PROJECT)]
 }
 
-export const getProjectId = async (): Promise<string> => {
+export const getProjectId = cache(async (): Promise<string> => {
   const cookieStore = await cookies()
   const cookieProject = cookieStore.get("current_project")?.value
 
@@ -210,9 +252,9 @@ export const getProjectId = async (): Promise<string> => {
   }
 
   return activeProject
-}
+})
 
-export const getProjectConfig = async (): Promise<ProjectConfig> => {
+export const getProjectConfig = cache(async (): Promise<ProjectConfig> => {
   const activeProject = await getProjectId()
 
   // Load live DB projects into registry
@@ -252,27 +294,38 @@ export const getProjectConfig = async (): Promise<ProjectConfig> => {
   }
 
   return getProjectById(activeProject) || createDynamicProject(activeProject)
-}
+})
 
 export const getActiveProjectCode = async (): Promise<string> => {
   const cookieStore = await cookies()
-  const cookieProject = cookieStore.get("current_project")?.value
-  const token = await getAuthToken(cookieStore)
+  const cookieProject = cookieStore.get("current_project")?.value?.trim()
 
-  // Ensure DB projects are loaded into registry
+  // Fast path: non-UUID slug in cookie does not require querying DB projects
+  if (cookieProject) {
+    if (!isUuid(cookieProject)) {
+      return cookieProject
+    }
+    const slug = resolveProjectSlug(cookieProject)
+    if (slug && !isUuid(slug)) return slug
+  }
+
+  const token = await getAuthToken(cookieStore)
+  if (!cookieProject && token) {
+    const payload = decodeJwtPayload(token)
+    const tokenCode = extractProjectCodeFromPayload(payload)?.trim()
+    if (tokenCode && !isUuid(tokenCode)) {
+      return tokenCode
+    }
+  }
+
+  // Fallback: load cached DB projects when UUID resolution or default project lookup is needed
   const dbProjects = await fetchDbProjects()
 
-  if (cookieProject && cookieProject.trim()) {
-    const cleanCookie = cookieProject.trim()
-    if (!isUuid(cleanCookie)) {
-      return cleanCookie
-    }
-    const slug = resolveProjectSlug(cleanCookie)
-    if (slug) return slug
+  if (cookieProject) {
     const foundByUuid = dbProjects.find(
       (p) =>
-        p.id.toLowerCase() === cleanCookie.toLowerCase() ||
-        p.uuid?.toLowerCase() === cleanCookie.toLowerCase()
+        p.id.toLowerCase() === cookieProject.toLowerCase() ||
+        p.uuid?.toLowerCase() === cookieProject.toLowerCase()
     )
     if (foundByUuid?.code) return foundByUuid.code
   }

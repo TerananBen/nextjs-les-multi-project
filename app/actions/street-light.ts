@@ -7,6 +7,7 @@ import {
   StreetLightLog,
 } from "@/types/street-light"
 import { fetchLesApi, fetchLesApiDetailed, fetchMenuApiDetailed } from "@/lib/les-api"
+import { getActiveProjectCode } from "@/lib/project"
 
 const shouldAbortFallback = (status: number): boolean =>
   status === 429 || status === 401 || status === 403
@@ -262,6 +263,8 @@ export async function refreshStreetLightPowerAction(
   const timeoutMs = (Number(WAIT_TIME) + 5) * 1000
 
   try {
+    const projectCode = (await getActiveProjectCode()).trim().toUpperCase()
+
     const generatedToken = Array.from(Array(15), () =>
       Math.floor(Math.random() * 36).toString(36)
     ).join("")
@@ -274,6 +277,7 @@ export async function refreshStreetLightPowerAction(
     const body = {
       topic: imeI_Name,
       message: message,
+      subscribe: `${projectCode}/${imeI_Name}`,
       wait_time: WAIT_TIME,
     }
 

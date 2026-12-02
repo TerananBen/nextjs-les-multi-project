@@ -260,8 +260,18 @@ function RowActionsCell({ row, onSuccess }: { row: GroupConfigData; onSuccess?: 
       </DropdownMenu>
 
       {/* Sub-Dialogs rendered within action cell */}
-      <AddDeviceCsvDialog open={isAddCsvOpen} onOpenChange={setIsAddCsvOpen} group={row} />
-      <EditDeviceCsvDialog open={isEditCsvOpen} onOpenChange={setIsEditCsvOpen} group={row} />
+      <AddDeviceCsvDialog
+        open={isAddCsvOpen}
+        onOpenChange={setIsAddCsvOpen}
+        onSuccess={onSuccess}
+        group={row}
+      />
+      <EditDeviceCsvDialog
+        open={isEditCsvOpen}
+        onOpenChange={setIsEditCsvOpen}
+        onSuccess={onSuccess}
+        group={row}
+      />
 
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <AlertDialogContent>

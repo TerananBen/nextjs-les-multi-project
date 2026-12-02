@@ -5,6 +5,7 @@ import { useState, useEffect } from "react"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogClose,
@@ -115,6 +116,7 @@ export function DetailDialog({ detailId, onClose }: DetailDialogProps) {
           <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">
             {t("detail.title")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("detail.title")}</DialogDescription>
           <DialogClose asChild>
             <Button
               variant="ghost"

@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from "next-intl"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -269,9 +270,9 @@ export function HistoryPowerDialog({ imei, deviceName }: HistoryPowerDialogProps
             <Zap className="h-5 w-5 text-amber-500 shrink-0" />
             {t("historyPowerTitle", { defaultValue: "History Power" })}
           </DialogTitle>
-          <div className="text-sm text-muted-foreground text-left">
+          <DialogDescription className="text-sm text-muted-foreground text-left">
             {t("device", { defaultValue: "Device" })}: {imei} {deviceName ? `(${deviceName})` : ""}
-          </div>
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col flex-1 overflow-hidden bg-muted/20">

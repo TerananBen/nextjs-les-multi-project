@@ -10,7 +10,13 @@ import { useTranslations } from "next-intl"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Form,
   FormControl,
@@ -278,6 +284,7 @@ export function ProfileDialog({ open, onOpenChange, user }: ProfileDialogProps) 
       <DialogContent className="sm:max-w-[500px] max-h-[85vh] p-0 gap-0 overflow-hidden flex flex-col">
         <DialogHeader className="px-6 pt-5 pb-3 border-b border-border/40 shrink-0">
           <DialogTitle>{t("form.profileHeader")}</DialogTitle>
+          <DialogDescription className="sr-only">{t("form.profileHeader")}</DialogDescription>
         </DialogHeader>
 
         <Form {...form}>

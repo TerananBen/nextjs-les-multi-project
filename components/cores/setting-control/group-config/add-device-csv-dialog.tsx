@@ -29,6 +29,7 @@ import { Loader2, FileSpreadsheet, Upload, ChevronLeft, ChevronRight, Plus } fro
 interface AddDeviceCsvDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onSuccess?: () => void
   group: GroupConfigData
 }
 
@@ -50,7 +51,12 @@ const decodeFileBuffer = (buffer: ArrayBuffer): string => {
   }
 }
 
-export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDialogProps) {
+export function AddDeviceCsvDialog({
+  open,
+  onOpenChange,
+  onSuccess,
+  group,
+}: AddDeviceCsvDialogProps) {
   const t = useTranslations("GroupConfig.csvDialog")
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -131,6 +137,9 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
     }
 
     setUploading(false)
+    if (successCount > 0) {
+      onSuccess?.()
+    }
     if (failureCount === 0) {
       toast.success(t("uploadSuccess", { count: successCount }))
       onOpenChange(false)
@@ -139,7 +148,7 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
     } else {
       toast.warning(t("uploadPartial", { success: successCount, failed: failureCount }))
     }
-  }, [imsis, group.group_code, group.group_name, onOpenChange, t])
+  }, [imsis, group.group_code, group.group_name, onOpenChange, onSuccess, t])
 
   const handleDownloadTemplate = useCallback(() => {
     const csvContent = "Device ID\n123456789012345\n987654321098765"
@@ -156,8 +165,8 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px] max-h-[85vh] flex flex-col p-0 gap-0 overflow-hidden">
-        <DialogHeader className="px-6 py-4 border-b shrink-0 text-left">
+      <DialogContent className="w-[calc(100%-2rem)] sm:max-w-xl max-h-[calc(100dvh-2.5rem)] sm:max-h-[85dvh] flex flex-col p-0 gap-0 overflow-hidden">
+        <DialogHeader className="px-6 py-4 pr-12 border-b shrink-0 text-left">
           <DialogTitle className="text-lg font-semibold flex items-center justify-start gap-2 text-left">
             <Plus className="h-5 w-5 text-primary shrink-0" />
             {t("title")}
@@ -172,11 +181,11 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
           </div>
         </DialogHeader>
 
-        <div className="p-6 overflow-y-auto flex-1 space-y-4">
+        <div className="p-6 overflow-y-auto overflow-x-hidden flex-1 space-y-4">
           <div className="flex flex-col gap-4">
             <Label htmlFor="csv-file">{t("selectFile")}</Label>
-            <div className="flex gap-2 items-center">
-              <div className="relative flex-1">
+            <div className="flex gap-2 items-center min-w-0">
+              <div className="relative flex-1 min-w-0">
                 <Input
                   id="csv-file"
                   type="file"
@@ -186,12 +195,15 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
                   disabled={uploading}
                 />
                 <div
-                  className={`flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background ${uploading ? "opacity-50 cursor-not-allowed" : ""}`}
+                  className={`flex h-10 w-full min-w-0 items-center overflow-hidden rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background ${uploading ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
-                  <div className="bg-secondary text-secondary-foreground hover:bg-secondary/80 px-3 py-1 rounded-md text-xs font-medium mr-3 whitespace-nowrap transition-colors">
+                  <div className="shrink-0 bg-secondary text-secondary-foreground hover:bg-secondary/80 px-3 py-1 rounded-md text-xs font-medium mr-3 whitespace-nowrap transition-colors">
                     {t("chooseFile")}
                   </div>
-                  <span className="text-muted-foreground truncate">
+                  <span
+                    className="min-w-0 flex-1 text-muted-foreground truncate"
+                    title={file ? file.name : undefined}
+                  >
                     {file ? file.name : t("noFileChosen")}
                   </span>
                 </div>
@@ -199,10 +211,10 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
               <Button
                 variant="outline"
                 onClick={handleDownloadTemplate}
-                className="cursor-pointer px-3 whitespace-nowrap h-10"
+                className="cursor-pointer shrink-0 px-3 whitespace-nowrap h-10"
                 title={t("downloadTemplate")}
               >
-                <FileSpreadsheet className="h-4 w-4" />
+                <FileSpreadsheet className="h-4 w-4 shrink-0" />
                 <span className="ml-2 hidden sm:inline">{t("downloadTemplate")}</span>
               </Button>
             </div>
@@ -216,7 +228,7 @@ export function AddDeviceCsvDialog({ open, onOpenChange, group }: AddDeviceCsvDi
               </div>
 
               {/* Preview Table */}
-              <div className="rounded-md border bg-background">
+              <div className="rounded-md border bg-background overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>

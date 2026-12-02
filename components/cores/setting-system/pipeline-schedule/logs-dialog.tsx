@@ -253,10 +253,11 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
                   {t("allProjects")}
                 </SelectItem>
                 {projects.map((p) => {
-                  const code = p.code || p.name || p.id
+                  const upperCode = (p.code || p.name || p.id).trim().toUpperCase()
+                  const label = p.code?.trim() ? `${p.name} (${upperCode})` : p.name
                   return (
-                    <SelectItem key={p.id} value={code} className="cursor-pointer text-xs">
-                      {p.name}
+                    <SelectItem key={p.id} value={upperCode} className="cursor-pointer text-xs">
+                      {label}
                     </SelectItem>
                   )
                 })}

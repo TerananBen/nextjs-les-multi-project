@@ -15,6 +15,8 @@ interface ApiResult<T = unknown> {
   data?: T
 }
 
+const toUpperProjectCode = (value?: string): string => (value || "").trim().toUpperCase()
+
 interface RawScheduleResponse {
   id?: number | string
   name?: string
@@ -146,8 +148,11 @@ export async function getPipelineSchedules(): Promise<DashboardPipelineItem[]> {
  */
 export async function getPipelineProjects(projectName?: string): Promise<PipelineProjectItem[]> {
   try {
+    const normalizedProjectCode = toUpperProjectCode(projectName)
     const query =
-      projectName && projectName !== "ALL" ? `?projectName=${encodeURIComponent(projectName)}` : ""
+      normalizedProjectCode && normalizedProjectCode !== "ALL"
+        ? `?projectName=${encodeURIComponent(normalizedProjectCode)}`
+        : ""
     const response = await fetchLesApi<
       RawProjectResponse[] | { data?: RawProjectResponse[]; result?: boolean }
     >(`/api/schedule/dashboard-pipelines/projects${query}`, { method: "GET" })
@@ -295,12 +300,12 @@ export async function savePipelineSchedule(
     if (payload.projects && payload.projects.length > 0) {
       for (const proj of payload.projects) {
         const isExistingProject = proj.id && !isNaN(Number(proj.id))
-        const projName = proj.projectName || proj.projectId
+        const projCode = toUpperProjectCode(proj.projectName || proj.projectId)
 
         const projectBody: Record<string, unknown> = proj.hasCustomTime
           ? {
-              projectName: projName,
-              displayName: proj.displayName || projName,
+              projectName: projCode,
+              displayName: proj.displayName || projCode,
               isEnabled: proj.isEnabled ?? true,
               startTime: proj.startTime || proj.dailyTimes || payload.dailyTimes || "01:00",
               timeZoneId: "SE Asia Standard Time",
@@ -310,7 +315,7 @@ export async function savePipelineSchedule(
               voltLess: 180,
             }
           : {
-              projectName: projName,
+              projectName: projCode,
               isEnabled: proj.isEnabled ?? true,
               retentionDays: 3,
               wattOver: 300,
@@ -496,8 +501,9 @@ export async function getPipelineLogs(
 ): Promise<PipelineLogItem[]> {
   try {
     const queryParams = new URLSearchParams()
-    if (projectName && projectName !== "ALL") {
-      queryParams.set("projectName", projectName)
+    const normalizedProjectCode = toUpperProjectCode(projectName)
+    if (normalizedProjectCode && normalizedProjectCode !== "ALL") {
+      queryParams.set("projectName", normalizedProjectCode)
     }
     queryParams.set("limit", String(limit))
 

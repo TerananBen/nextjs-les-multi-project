@@ -17,7 +17,13 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -44,6 +50,8 @@ import type {
 } from "@/types/pipeline-schedule"
 import type { ProjectConfig } from "@/config/projects/types"
 import { getPipelineProjects } from "@/app/actions/pipeline-schedule"
+
+const toUpperProjectCode = (value?: string): string => (value || "").trim().toUpperCase()
 
 interface EditScheduleDialogProps {
   open: boolean
@@ -132,14 +140,17 @@ export function EditScheduleDialog({
       isEnabled?: boolean
     }) => {
       const rawProjId = p.projectName || p.projectId || ""
+      const normalizedRaw = toUpperProjectCode(rawProjId)
+      const normalizedProjName = toUpperProjectCode(p.projectName)
       const matchedProj = projects.find(
         (pr) =>
-          pr.id === rawProjId ||
-          pr.code === rawProjId ||
-          pr.uuid === rawProjId ||
-          pr.name === p.projectName ||
-          pr.name === rawProjId
+          toUpperProjectCode(pr.code) === normalizedRaw ||
+          toUpperProjectCode(pr.id) === normalizedRaw ||
+          toUpperProjectCode(pr.uuid) === normalizedRaw ||
+          toUpperProjectCode(pr.name) === normalizedProjName ||
+          toUpperProjectCode(pr.name) === normalizedRaw
       )
+      const resolvedCode = toUpperProjectCode(matchedProj?.code || rawProjId || matchedProj?.id)
       const timeVal =
         typeof p.dailyTimes === "string"
           ? p.dailyTimes
@@ -157,9 +168,9 @@ export function EditScheduleDialog({
       return {
         id: realId,
         backendId: realId,
-        projectId: rawProjId,
-        projectName: matchedProj?.name || p.projectName || p.displayName || rawProjId,
-        displayName: p.displayName || p.projectName || matchedProj?.name || rawProjId,
+        projectId: resolvedCode,
+        projectName: resolvedCode,
+        displayName: p.displayName || matchedProj?.name || p.projectName || resolvedCode,
         dailyTimes: timeVal || "01:00",
         startTime: (rawStartTime || timeVal || "01:00").slice(0, 5),
         hasCustomTime: hasCustom,
@@ -186,14 +197,23 @@ export function EditScheduleDialog({
     ) => {
       const globalTime = form.getValues("dailyTimes") || "01:00"
       return projects.map((p) => {
-        const existing = existingList.find(
-          (cp) => cp.projectId === p.name || cp.projectId === p.id || cp.projectName === p.name
-        )
+        const normalizedCode = toUpperProjectCode(p.code || p.id || p.name)
+        const existing = existingList.find((cp) => {
+          const cpId = toUpperProjectCode(cp.projectId)
+          const cpName = toUpperProjectCode(cp.projectName)
+          return (
+            cpId === normalizedCode ||
+            cpName === normalizedCode ||
+            cpId === toUpperProjectCode(p.name) ||
+            cpId === toUpperProjectCode(p.id) ||
+            cpName === toUpperProjectCode(p.name)
+          )
+        })
         return {
           id: existing?.id,
           backendId: existing?.backendId,
-          projectId: p.name || p.id,
-          projectName: p.name,
+          projectId: normalizedCode,
+          projectName: normalizedCode,
           displayName: existing?.displayName || p.name,
           dailyTimes: existing?.dailyTimes || globalTime,
           startTime: existing?.startTime || globalTime,
@@ -314,9 +334,12 @@ export function EditScheduleDialog({
       )
       if (!proj) return
 
+      const normalizedCode = toUpperProjectCode(proj.code || proj.id || proj.name)
       const currentProjects = form.getValues("projects") || []
       const alreadyExists = currentProjects.some(
-        (p) => p.projectId === proj.name || p.projectId === proj.id
+        (p) =>
+          toUpperProjectCode(p.projectId) === normalizedCode ||
+          toUpperProjectCode(p.projectName) === normalizedCode
       )
       if (alreadyExists) {
         setSelectedProjectToAdd("")
@@ -325,8 +348,8 @@ export function EditScheduleDialog({
 
       const globalTime = form.getValues("dailyTimes") || "01:00"
       append({
-        projectId: proj.name || proj.id,
-        projectName: proj.name,
+        projectId: normalizedCode,
+        projectName: normalizedCode,
         displayName: proj.name,
         dailyTimes: globalTime || "01:00",
         startTime: globalTime || "01:00",
@@ -373,22 +396,25 @@ export function EditScheduleDialog({
         timeZoneId: "SE Asia Standard Time",
         maxConcurrentProjects: projectCount,
         isEnabled: values.isEnabled ?? true,
-        projects: values.projects.map((p) => ({
-          id: p.id,
-          projectId: p.projectId,
-          projectName: p.projectName,
-          displayName: p.displayName.trim() || p.projectName || p.projectId,
-          dailyTimes: p.dailyTimes || "01:00",
-          startTime: p.startTime || p.dailyTimes || "01:00",
-          hasCustomTime: Boolean(p.hasCustomTime),
-          isEnabled: p.isEnabled ?? true,
-          retentionDays: 3,
-          wattOver: 300,
-          wattLess: 10,
-          voltOver: 260,
-          voltLess: 180,
-          timeZoneId: "SE Asia Standard Time",
-        })),
+        projects: values.projects.map((p) => {
+          const upperCode = toUpperProjectCode(p.projectName || p.projectId)
+          return {
+            id: p.id,
+            projectId: upperCode,
+            projectName: upperCode,
+            displayName: p.displayName.trim() || upperCode,
+            dailyTimes: p.dailyTimes || "01:00",
+            startTime: p.startTime || p.dailyTimes || "01:00",
+            hasCustomTime: Boolean(p.hasCustomTime),
+            isEnabled: p.isEnabled ?? true,
+            retentionDays: 3,
+            wattOver: 300,
+            wattLess: 10,
+            voltOver: 260,
+            voltLess: 180,
+            timeZoneId: "SE Asia Standard Time",
+          }
+        }),
       }
 
       const success = await onSave(payload)
@@ -412,6 +438,9 @@ export function EditScheduleDialog({
           <DialogTitle className="text-lg font-semibold flex items-center justify-start gap-2">
             {item ? t("editTitle") : t("addTitle")}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {item ? t("editTitle") : t("addTitle")}
+          </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>

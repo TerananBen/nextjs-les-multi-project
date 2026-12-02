@@ -298,14 +298,34 @@ export async function savePipelineSchedule(
 
     // Save newly added or updated projects
     if (payload.projects && payload.projects.length > 0) {
+      const existingPipelineProjects = await getPipelineProjects()
+
       for (const proj of payload.projects) {
-        const isExistingProject = proj.id && !isNaN(Number(proj.id))
         const projCode = toUpperProjectCode(proj.projectName || proj.projectId)
+        const projDisplayName = proj.displayName?.trim() || projCode
+        const projDisplayUpper = toUpperProjectCode(proj.displayName)
+
+        const matchedExisting = existingPipelineProjects.find((ep) => {
+          const epCode = toUpperProjectCode(ep.projectName || ep.projectId)
+          const epDisplay = toUpperProjectCode(ep.displayName)
+          if (epCode === projCode) return true
+          if (projDisplayUpper && (epCode === projDisplayUpper || epDisplay === projDisplayUpper)) {
+            return true
+          }
+          return false
+        })
+
+        const resolvedExistingId =
+          proj.id && !isNaN(Number(proj.id))
+            ? String(proj.id)
+            : matchedExisting?.id && !isNaN(Number(matchedExisting.id))
+              ? String(matchedExisting.id)
+              : null
 
         const projectBody: Record<string, unknown> = proj.hasCustomTime
           ? {
               projectName: projCode,
-              displayName: proj.displayName || projCode,
+              displayName: projDisplayName,
               isEnabled: proj.isEnabled ?? true,
               startTime: proj.startTime || proj.dailyTimes || payload.dailyTimes || "01:00",
               timeZoneId: "SE Asia Standard Time",
@@ -316,6 +336,7 @@ export async function savePipelineSchedule(
             }
           : {
               projectName: projCode,
+              displayName: projDisplayName,
               isEnabled: proj.isEnabled ?? true,
               retentionDays: 3,
               wattOver: 300,
@@ -324,7 +345,7 @@ export async function savePipelineSchedule(
               voltLess: 180,
             }
 
-        if (!isExistingProject) {
+        if (!resolvedExistingId) {
           try {
             await fetchLesApi("/api/schedule/dashboard-pipelines/projects", {
               method: "POST",
@@ -335,7 +356,7 @@ export async function savePipelineSchedule(
           }
         } else {
           try {
-            await fetchLesApi(`/api/schedule/dashboard-pipelines/projects/${proj.id}`, {
+            await fetchLesApi(`/api/schedule/dashboard-pipelines/projects/${resolvedExistingId}`, {
               method: "PUT",
               body: JSON.stringify(projectBody),
             })

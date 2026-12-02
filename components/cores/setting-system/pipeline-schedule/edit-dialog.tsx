@@ -83,7 +83,7 @@ export function EditScheduleDialog({
       description: z.string().max(500).optional(),
       scheduleType: z.string().default("Daily"),
       dailyTimes: z.string().optional().default("01:00"),
-      staggerDelaySeconds: z.coerce.number().min(0).default(0),
+      staggerDelaySeconds: z.coerce.number().min(0).default(10),
       timeZoneId: z.string().default("SE Asia Standard Time"),
       isEnabled: z.boolean().default(true),
       projects: z
@@ -115,7 +115,7 @@ export function EditScheduleDialog({
       description: "",
       scheduleType: "Daily",
       dailyTimes: "01:00",
-      staggerDelaySeconds: 0,
+      staggerDelaySeconds: 10,
       timeZoneId: "SE Asia Standard Time",
       isEnabled: true,
       projects: [],
@@ -270,7 +270,7 @@ export function EditScheduleDialog({
             : Array.isArray(item.dailyTimes)
               ? item.dailyTimes[0]
               : "01:00",
-        staggerDelaySeconds: item.staggerDelaySeconds || 0,
+        staggerDelaySeconds: item.staggerDelaySeconds ?? 10,
         timeZoneId: item.timeZoneId || "SE Asia Standard Time",
         isEnabled: item.isEnabled ?? true,
         projects: initialProjects,
@@ -301,7 +301,7 @@ export function EditScheduleDialog({
         description: "",
         scheduleType: "Daily",
         dailyTimes: "01:00",
-        staggerDelaySeconds: 0,
+        staggerDelaySeconds: 10,
         timeZoneId: "SE Asia Standard Time",
         isEnabled: true,
         projects: [],

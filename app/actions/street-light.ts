@@ -152,21 +152,15 @@ export async function searchStreetLightFromGroupAction(
   groupName: string,
   options?: {
     apiVersion?: number
-    page?: number
-    pageSize?: number
   }
 ): Promise<StreetLightDevice[]> {
   try {
     let resolvedApiVersion = options?.apiVersion
     const targetGroupNames = !groupName || groupName.toUpperCase() === "ALL" ? ["ALL"] : [groupName]
-    const page = options?.page ?? 1
-    const pageSize = options?.pageSize ?? 100
 
     const body = {
       list_group: targetGroupNames,
       operator_select: "OR",
-      page,
-      page_size: pageSize,
     }
 
     const searchRes = await fetchMenuApiDetailed<unknown>(

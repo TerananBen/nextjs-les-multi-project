@@ -345,3 +345,11 @@ export const getActiveProjectCode = async (): Promise<string> => {
   )
   return foundDefault?.code || defaultId || DEFAULT_PROJECT
 }
+
+export const getDefaultGroupCodeAllProject = async (): Promise<string | undefined> => {
+  const baseGroupCode = process.env.GROUP_CODE_ALL_PROJECT?.trim()
+  if (!baseGroupCode) return undefined
+
+  const projectCode = (await getActiveProjectCode()).trim().toUpperCase()
+  return projectCode ? `${baseGroupCode}${projectCode}` : baseGroupCode
+}

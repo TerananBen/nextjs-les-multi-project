@@ -1,9 +1,10 @@
 import { getTranslations } from "next-intl/server"
+import { StreetLightClient } from "@/components/cores/setting-control/street-light/client"
+import { getDefaultGroupCodeAllProject } from "@/lib/project"
 import {
   getListDataGroupAction,
   searchStreetLightFromGroupAction,
 } from "@/app/actions/street-light"
-import { StreetLightClient } from "@/components/cores/setting-control/street-light/client"
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
@@ -14,8 +15,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export default async function Page() {
-  const defaultGroupCode = process.env.GROUP_CODE_ALL_PROJECT
-  const [initialGroups, initialDevices] = await Promise.all([
+  const [defaultGroupCode, initialGroups, initialDevices] = await Promise.all([
+    getDefaultGroupCodeAllProject(),
     getListDataGroupAction(),
     searchStreetLightFromGroupAction("ALL"),
   ])

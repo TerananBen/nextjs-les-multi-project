@@ -115,7 +115,18 @@ export async function switchProject(
 
     if (targetHostWithPort.toLowerCase() !== currentHost.toLowerCase()) {
       const path = currentPath && currentPath.startsWith("/") ? currentPath : "/"
-      targetUrl = `${proto}://${targetHostWithPort}${path}`
+      const firstSegment = path.split("/")[1]?.toLowerCase()
+      const locale =
+        firstSegment === "th" || firstSegment === "en"
+          ? firstSegment
+          : process.env.DEFAULT_LOCALE || "th"
+      // Always route cross-subdomain switches through /api/auth/login on the target host
+      // so any stale host-only cookies from a previously logged-in user on that subdomain
+      // are cleared and replaced via silent Keycloak SSO for the current user.
+      const loginSwitchUrl = new URL("/api/auth/login", `${proto}://${targetHostWithPort}`)
+      loginSwitchUrl.searchParams.set("locale", locale)
+      loginSwitchUrl.searchParams.set("returnUrl", path)
+      targetUrl = loginSwitchUrl.toString()
     }
   }
 

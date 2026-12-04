@@ -24,7 +24,15 @@ import {
   isKeycloakTokenValid,
 } from "@/lib/keycloak"
 import { fetchNestJs } from "@/lib/nestjs"
-import { getAuthToken, getRefreshToken, getIdToken, encryptCookieValue } from "@/lib/auth-cookies"
+import {
+  getAuthToken,
+  getRefreshToken,
+  getIdToken,
+  encryptCookieValue,
+  ACTIVE_SESSION_SUB_COOKIE,
+  LOGGED_OUT_SUB_MARKER,
+  getSharedCookieDomain,
+} from "@/lib/auth-cookies"
 import { SUPERADMIN_FULL_MENUS } from "@/config/menus"
 
 interface LoginState {
@@ -193,6 +201,18 @@ export async function login(prevState: LoginState, formData: FormData): Promise<
       })
     }
 
+    const sharedDomain = getSharedCookieDomain(host)
+    if (keycloakResult.payload?.sub && sharedDomain) {
+      cookieStore.set(ACTIVE_SESSION_SUB_COOKIE, keycloakResult.payload.sub, {
+        httpOnly: true,
+        secure: usingHttps === "true",
+        sameSite: "lax",
+        path: "/",
+        domain: sharedDomain,
+        maxAge: sessionMaxAge,
+      })
+    }
+
     // Record user last login timestamp in NestJS (Keycloak user_attribute)
     if (keycloakResult.payload?.sub && keycloakResult.tokenData?.access_token) {
       fetchNestJs(`/api/users/${encodeURIComponent(keycloakResult.payload.sub)}/login`, {
@@ -297,50 +317,35 @@ export interface MenuItem {
   api_version?: number
 }
 
+const AUTHORIZED_MENU_CACHE_TTL_MS = 60_000
+const AUTHORIZED_MENU_CACHE_MAX_ENTRIES = 500
+const authorizedMenuCache = new Map<string, { data: MenuItem[]; expiresAt: number }>()
+const inFlightAuthorizedMenus = new Map<string, Promise<MenuItem[]>>()
+
+export async function invalidateAuthorizedMenuCache(): Promise<void> {
+  authorizedMenuCache.clear()
+  inFlightAuthorizedMenus.clear()
+}
+
+const setAuthorizedMenuCache = (key: string, data: MenuItem[]): void => {
+  if (authorizedMenuCache.size >= AUTHORIZED_MENU_CACHE_MAX_ENTRIES) {
+    const oldestKey = authorizedMenuCache.keys().next().value
+    if (oldestKey !== undefined) {
+      authorizedMenuCache.delete(oldestKey)
+    }
+  }
+  authorizedMenuCache.set(key, {
+    data,
+    expiresAt: Date.now() + AUTHORIZED_MENU_CACHE_TTL_MS,
+  })
+}
+
 const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
-  const jwtToken = await getAuthToken()
+  const cookieStore = await cookies()
+  const jwtToken = await getAuthToken(cookieStore)
 
   // 1. Fetch from NestJS Backend Service if Keycloak JWT is present
   if (jwtToken) {
-    try {
-      const nestMenus = await fetchNestJs<MenuItem[]>("/api/permissions/my-menus")
-      if (nestMenus && Array.isArray(nestMenus) && nestMenus.length > 0) {
-        const payload = decodeJwtPayload(jwtToken)
-        const roles = extractRolesFromPayload(payload)
-        const isSuperAdmin = roles.some((r) => {
-          const lower = r.toLowerCase()
-          return (
-            lower.includes("superadmin") ||
-            lower.includes("super_admin") ||
-            lower.includes("super-admin")
-          )
-        })
-        if (
-          isSuperAdmin &&
-          !nestMenus.some(
-            (m) => m.menu_name === "system_api_setting" || m.menu_name === "V_SettingApi"
-          )
-        ) {
-          return [
-            ...nestMenus,
-            {
-              menu_id: "17",
-              menu_name: "system_api_setting",
-              label: "API Settings",
-              path: "/setting-system/api-settings",
-              readable: "1",
-              writable: "1",
-              control: "1",
-            },
-          ]
-        }
-        return nestMenus
-      }
-    } catch (e) {
-      console.error("Failed to fetch permissions from NestJS:", e)
-    }
-
-    // Fallback safeguard: If role is SuperAdmin, return full system menus
     const payload = decodeJwtPayload(jwtToken)
     const roles = extractRolesFromPayload(payload)
     const isSuperAdmin = roles.some((r) => {
@@ -352,10 +357,73 @@ const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
       )
     })
 
-    if (isSuperAdmin) {
-      return SUPERADMIN_FULL_MENUS
+    const activeProject = (cookieStore.get("current_project")?.value || "").trim().toLowerCase()
+    const cacheKey = payload?.sub
+      ? `${payload.sub}::${activeProject}::${[...roles].sort().join(",")}`
+      : null
+
+    if (cacheKey) {
+      const cached = authorizedMenuCache.get(cacheKey)
+      if (cached && Date.now() < cached.expiresAt) {
+        return cached.data
+      }
+      const inFlight = inFlightAuthorizedMenus.get(cacheKey)
+      if (inFlight) {
+        return inFlight
+      }
     }
-    return []
+
+    const fetchMenus = async (): Promise<MenuItem[]> => {
+      try {
+        const nestMenus = await fetchNestJs<MenuItem[]>("/api/permissions/my-menus")
+        if (nestMenus && Array.isArray(nestMenus) && nestMenus.length > 0) {
+          let resolvedMenus = nestMenus
+          if (
+            isSuperAdmin &&
+            !nestMenus.some(
+              (m) => m.menu_name === "system_api_setting" || m.menu_name === "V_SettingApi"
+            )
+          ) {
+            resolvedMenus = [
+              ...nestMenus,
+              {
+                menu_id: "17",
+                menu_name: "system_api_setting",
+                label: "API Settings",
+                path: "/setting-system/api-settings",
+                readable: "1",
+                writable: "1",
+                control: "1",
+              },
+            ]
+          }
+          if (cacheKey) {
+            setAuthorizedMenuCache(cacheKey, resolvedMenus)
+          }
+          return resolvedMenus
+        }
+      } catch (e) {
+        console.error("Failed to fetch permissions from NestJS:", e)
+      }
+
+      // Fallback safeguard: If role is SuperAdmin, return full system menus
+      if (isSuperAdmin) {
+        return SUPERADMIN_FULL_MENUS
+      }
+      return []
+    }
+
+    if (!cacheKey) {
+      return fetchMenus()
+    }
+
+    const pending = fetchMenus().finally(() => {
+      if (inFlightAuthorizedMenus.get(cacheKey) === pending) {
+        inFlightAuthorizedMenus.delete(cacheKey)
+      }
+    })
+    inFlightAuthorizedMenus.set(cacheKey, pending)
+    return pending
   }
 
   return []
@@ -553,6 +621,21 @@ export async function logout() {
   cookieStore.delete("current_tenant")
   cookieStore.delete("remember_me")
   cookieStore.delete("pkce_verifier")
+
+  const sharedDomain = getSharedCookieDomain(host)
+  const usingHttps = !isLocal && (proto === "https" || process.env.USING_HTTPS === "true")
+  if (sharedDomain) {
+    cookieStore.set(ACTIVE_SESSION_SUB_COOKIE, LOGGED_OUT_SUB_MARKER, {
+      httpOnly: true,
+      secure: usingHttps,
+      sameSite: "lax",
+      path: "/",
+      domain: sharedDomain,
+      maxAge: 86400,
+    })
+  } else {
+    cookieStore.delete(ACTIVE_SESSION_SUB_COOKIE)
+  }
 
   return { success: true, keycloakLogoutUrl }
 }

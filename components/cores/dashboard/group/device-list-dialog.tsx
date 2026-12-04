@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 import { Search, LightbulbOff, WifiOff, ChevronLeft, ChevronRight, Inbox } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { DashboardDeviceItem } from "@/app/actions/dashboard"
@@ -76,30 +77,33 @@ export function DeviceListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl sm:max-w-6xl w-[95vw] max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
-        <DialogHeader className="p-4 sm:p-6 border-b border-border/80 bg-muted/30">
-          <div className="flex items-center gap-3">
+      <DialogContent className="max-w-5xl sm:max-w-6xl w-[95vw] max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
+        <DialogHeader className="p-4 pr-11 sm:p-6 sm:pr-12 border-b border-border/80 bg-muted/30 text-left shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div
-              className={`p-2.5 rounded-lg shrink-0 ${
+              className={cn(
+                "p-2 sm:p-2.5 rounded-lg shrink-0",
                 type === "rtu"
                   ? "bg-destructive/10 text-destructive"
                   : "bg-orange-500/10 text-orange-600 dark:text-orange-400"
-              }`}
+              )}
             >
               {type === "rtu" ? (
-                <LightbulbOff className="h-5 w-5" />
+                <LightbulbOff className="h-4 w-4 sm:h-5 sm:w-5" />
               ) : (
-                <WifiOff className="h-5 w-5" />
+                <WifiOff className="h-4 w-4 sm:h-5 sm:w-5" />
               )}
             </div>
-            <div className="min-w-0">
-              <DialogTitle className="text-base sm:text-lg font-semibold flex items-center gap-2">
-                <span>{title}</span>
-                <Badge variant="secondary" className="font-mono text-xs">
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-sm sm:text-lg font-semibold flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <span className="truncate" title={title}>
+                  {title}
+                </span>
+                <Badge variant="secondary" className="font-mono text-xs shrink-0 px-1.5 sm:px-2">
                   {filteredDevices.length}
                 </Badge>
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5 text-left truncate">
                 {t("deviceTable.totalItems", { count: filteredDevices.length })}
               </DialogDescription>
             </div>

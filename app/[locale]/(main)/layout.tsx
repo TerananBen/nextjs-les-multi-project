@@ -10,10 +10,13 @@ import { TokenRefresher } from "@/components/common/token-refresher"
 import packageJson from "@/package.json"
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
-  const menuItems = await getAuthorizedMenu()
-  const user = await getCurrentUser()
-  const projectConfig = await getProjectConfig()
-  const userProjectIds = await getUserProjectIds()
+  const [menuItems, user, projectConfig, userProjectIds, allProjects] = await Promise.all([
+    getAuthorizedMenu(),
+    getCurrentUser(),
+    getProjectConfig(),
+    getUserProjectIds(),
+    getProjectsList(),
+  ])
 
   const isSuperAdmin = Boolean(
     user?.userRole &&
@@ -22,7 +25,6 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       user.userRole.toLowerCase().includes("super-admin"))
   )
 
-  const allProjects = await getProjectsList()
   const allProjectsMap = new Map<string, (typeof allProjects)[0]>()
   allProjects.forEach((p) => {
     allProjectsMap.set(p.id, p)

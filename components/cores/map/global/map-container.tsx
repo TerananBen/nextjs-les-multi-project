@@ -18,12 +18,10 @@ import {
 } from "@react-google-maps/api"
 import {
   Loader2,
-  Power,
   Sun,
   RefreshCcw,
   ChevronDown,
   ChevronUp,
-  PowerOff,
   MapPin,
 } from "lucide-react"
 import { getLeafletIconUrl, getGoogleMapsIconHtml, MarkerColor, MarkerBadge } from "@/lib/map-icons"
@@ -208,13 +206,14 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
     fetchDetail()
   }, [fetchDetail])
 
-  const handleCommand = async (commandType: "0" | "1", dim: number) => {
+  const handleApplyDim = async () => {
     if (!canControl) {
       toast.error(t("control.permissionDenied") || t("control.error"))
       return
     }
+    const commandType: "0" | "1" = dimValue === 0 ? "0" : "1"
     setSending(true)
-    const res = await sendCommandMqttAction(device.imsi, commandType, dim.toString())
+    const res = await sendCommandMqttAction(device.imsi, commandType, dimValue.toString())
     setSending(false)
 
     if (res.success) {
@@ -230,12 +229,12 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
       toast.error(t("control.permissionDenied") || t("control.error"))
       return
     }
-    if (!device.gateway_id) {
-      toast.error(t("control.noGatewayId"))
+    if (!device.imsi) {
+      toast.error(t("control.readError"))
       return
     }
     setReading(true)
-    const res = await readDataMqttAction(device.gateway_id, device.imsi)
+    const res = await readDataMqttAction(device.imsi)
     setReading(false)
 
     if (res.success) {
@@ -248,7 +247,7 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
 
   if (loading && !detail) {
     return (
-      <div className="flex flex-col items-center justify-center py-6 gap-2 min-w-[280px]">
+      <div className="flex flex-col items-center justify-center py-6 gap-2 min-w-[200px] sm:min-w-[280px]">
         <Loader2 className="animate-spin h-6 w-6 text-primary" />
         <span className="text-xs text-muted-foreground">{t("loading")}</span>
       </div>
@@ -257,22 +256,24 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
 
   if (error || !detail) {
     return (
-      <div className="space-y-2 min-w-[280px] p-1">
-        <h3 className="font-semibold text-base text-foreground">
+      <div className="space-y-2 w-full min-w-0 max-w-[250px] sm:w-auto sm:min-w-[280px] sm:max-w-none p-1">
+        <h3 className="font-semibold text-xs sm:text-base text-foreground">
           {device.name_pole || device.street_light_name || "-"}
         </h3>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[10px] sm:text-xs text-muted-foreground">
           {t("popup.imsi")} {device.imsi}
         </p>
-        <p className="text-destructive text-xs">{t("popup.failedToLoadDetailedData")}</p>
+        <p className="text-destructive text-[11px] sm:text-xs">
+          {t("popup.failedToLoadDetailedData")}
+        </p>
         <div className="flex items-center justify-between gap-2 pt-1">
           <Button
             variant="outline"
             size="sm"
             onClick={fetchDetail}
-            className="h-8 text-xs cursor-pointer"
+            className="h-7 sm:h-8 text-[11px] sm:text-xs cursor-pointer"
           >
-            <RefreshCcw className="w-3.5 h-3.5 mr-1.5" />
+            <RefreshCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 sm:mr-1.5" />
             {t("popup.retry")}
           </Button>
           {isValidGPS(device.lat, device.lng) && (
@@ -280,9 +281,9 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
               href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(device.lat)},${encodeURIComponent(device.lng)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-primary hover:text-primary/80 font-medium hover:underline transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] sm:text-xs text-primary hover:text-primary/80 font-medium hover:underline transition-colors cursor-pointer"
             >
-              <MapPin className="w-3.5 h-3.5" />
+              <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>{t("popup.navigate")}</span>
             </a>
           )}
@@ -298,11 +299,11 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
   const config = getMarkerConfig(device, t)
 
   return (
-    <div className="font-sans min-w-[280px] max-w-[340px] text-foreground space-y-3 overflow-hidden">
+    <div className="font-sans w-full min-w-0 max-w-[250px] sm:w-auto sm:min-w-[280px] sm:max-w-[340px] text-foreground space-y-1.5 sm:space-y-3 overflow-hidden">
       {/* Header */}
-      <div className="border-b border-border/60 pb-1.5 mb-2 pr-6">
+      <div className="border-b border-border/60 pb-1 sm:pb-1.5 mb-1 sm:mb-2 pr-6">
         <h3
-          className="font-semibold text-base text-foreground leading-tight truncate m-0"
+          className="font-semibold text-xs sm:text-base text-foreground leading-tight truncate m-0"
           title={
             detail.street_light_name ||
             device.name_pole ||
@@ -315,30 +316,36 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
             device.street_light_name ||
             t("popup.name")}
         </h3>
-        <p className="text-xs text-muted-foreground m-0 mt-0.5">
+        <p className="text-[10px] sm:text-xs text-muted-foreground m-0 mt-0.5 truncate">
           {t("popup.imsi")} <span className="font-mono">{detail.imsi || device.imsi}</span>
         </p>
       </div>
 
       {/* Info Grid */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+      <div className="grid grid-cols-2 gap-x-2 sm:gap-x-3 gap-y-1 sm:gap-y-2 text-[11px] sm:text-xs">
         <div className="flex flex-col min-w-0">
-          <span className="text-muted-foreground text-[11px]">{t("popup.group")}</span>
+          <span className="text-muted-foreground text-[10px] sm:text-[11px]">
+            {t("popup.group")}
+          </span>
           <span className="font-medium truncate" title={detail.group_name || "-"}>
             {detail.group_name || "-"}
           </span>
         </div>
         <div className="flex flex-col min-w-0">
-          <span className="text-muted-foreground text-[11px]">{t("popup.govName")}</span>
+          <span className="text-muted-foreground text-[10px] sm:text-[11px]">
+            {t("popup.govName")}
+          </span>
           <span className="font-medium truncate" title={detail.number_gov || "-"}>
             {detail.number_gov || "-"}
           </span>
         </div>
-        <div className="flex flex-col">
-          <span className="text-muted-foreground text-[11px]">{t("popup.mode")}</span>
+        <div className="flex flex-col min-w-0">
+          <span className="text-muted-foreground text-[10px] sm:text-[11px]">
+            {t("popup.mode")}
+          </span>
           <span
             className={cn(
-              "font-medium",
+              "font-medium truncate",
               isManual
                 ? "text-amber-600 dark:text-amber-400"
                 : "text-emerald-600 dark:text-emerald-400"
@@ -347,33 +354,41 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
             {modeText}
           </span>
         </div>
-        <div className="flex flex-col">
-          <span className="text-muted-foreground text-[11px]">{t("popup.status")}</span>
-          <span className="font-medium text-foreground">{config.statusText}</span>
+        <div className="flex flex-col min-w-0">
+          <span className="text-muted-foreground text-[10px] sm:text-[11px]">
+            {t("popup.status")}
+          </span>
+          <span className="font-medium text-foreground truncate">{config.statusText}</span>
         </div>
       </div>
 
       {/* Status Box */}
-      <div className="bg-muted/40 p-2.5 rounded-lg border border-border/60 text-xs space-y-1.5">
-        <div className="flex justify-between items-center gap-2">
+      <div className="bg-muted/40 p-1.5 sm:p-2.5 rounded-lg border border-border/60 text-[11px] sm:text-xs space-y-1 sm:space-y-1.5">
+        <div className="flex justify-between items-center gap-1.5 sm:gap-2">
           <span className="text-muted-foreground shrink-0">{t("popup.lastCommand")}:</span>
-          <span className="font-medium text-right truncate">{commandText}</span>
+          <span className="font-medium text-right truncate" title={commandText}>
+            {commandText}
+          </span>
         </div>
-        <div className="flex justify-between items-center gap-2">
+        <div className="flex justify-between items-center gap-1.5 sm:gap-2">
           <span className="text-muted-foreground shrink-0">{t("popup.lastStatus")}:</span>
-          <span className="font-medium text-right truncate">{statusText}</span>
+          <span className="font-medium text-right truncate" title={statusText}>
+            {statusText}
+          </span>
         </div>
       </div>
 
       {/* Control Section */}
-      <div className="space-y-2.5 pt-1">
-        <div className="flex justify-between items-center">
-          <span className="font-semibold text-xs text-foreground">{t("control.title")}</span>
+      <div className="space-y-1.5 sm:space-y-2.5 pt-0.5 sm:pt-1">
+        <div className="flex justify-between items-center gap-1">
+          <span className="font-semibold text-[11px] sm:text-xs text-foreground">
+            {t("control.title")}
+          </span>
           <Button
             variant="ghost"
             size="sm"
             className={cn(
-              "h-6 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer",
+              "h-5 sm:h-6 px-1.5 sm:px-2 text-[11px] sm:text-xs text-muted-foreground hover:text-foreground cursor-pointer shrink-0",
               !canControl && "opacity-50 cursor-not-allowed"
             )}
             onClick={() => {
@@ -391,59 +406,16 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
           </Button>
         </div>
 
-        {/* On/Off Buttons */}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              if (canControl) handleCommand("1", 100)
-              else toast.error(t("control.permissionDenied") || t("control.error"))
-            }}
-            disabled={sending || reading || !canControl}
-            className={cn(
-              "h-8 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-600 dark:hover:bg-emerald-700 shadow-2xs font-medium text-xs",
-              !canControl && "opacity-50 cursor-not-allowed"
-            )}
-          >
-            {sending ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-            ) : (
-              <Power className="w-3.5 h-3.5 mr-1.5" />
-            )}
-            {t("control.on")}
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => {
-              if (canControl) handleCommand("0", 0)
-              else toast.error(t("control.permissionDenied") || t("control.error"))
-            }}
-            disabled={sending || reading || !canControl}
-            className={cn(
-              "h-8 cursor-pointer shadow-2xs font-medium text-xs",
-              !canControl && "opacity-50 cursor-not-allowed"
-            )}
-          >
-            {sending ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-            ) : (
-              <PowerOff className="w-3.5 h-3.5 mr-1.5" />
-            )}
-            {t("control.off")}
-          </Button>
-        </div>
-
         {/* Brightness Slider */}
-        <div className="bg-muted/30 p-2 rounded-lg border border-border/60 space-y-1.5">
-          <div className="flex justify-between items-center text-xs">
-            <span className="flex items-center gap-1 text-muted-foreground text-[11px]">
+        <div className="bg-muted/30 p-1.5 sm:p-2 rounded-lg border border-border/60 space-y-1 sm:space-y-1.5">
+          <div className="flex justify-between items-center text-[11px] sm:text-xs">
+            <span className="flex items-center gap-1 text-muted-foreground text-[10px] sm:text-[11px]">
               <Sun className="w-3 h-3" /> {t("control.dim")}
             </span>
-            <span className="font-semibold tabular-nums text-xs">{dimValue}%</span>
+            <span className="font-semibold tabular-nums text-[11px] sm:text-xs">{dimValue}%</span>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex-1 relative">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex-1 min-w-0 relative">
               {!canControl && (
                 <div
                   className="absolute inset-0 z-10 cursor-not-allowed"
@@ -461,40 +433,40 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
             </div>
             <Button
               size="sm"
-              variant="outline"
+              variant={dimValue === 0 ? "destructive" : "default"}
               className={cn(
-                "h-7 px-2.5 text-xs font-medium cursor-pointer shrink-0",
+                "h-6 sm:h-7 px-2.5 sm:px-3 text-[11px] sm:text-xs font-medium cursor-pointer shrink-0",
+                dimValue > 0 &&
+                  "bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-600 dark:hover:bg-emerald-700",
                 !canControl && "opacity-50 cursor-not-allowed"
               )}
               disabled={sending || reading || !canControl}
-              onClick={() => {
-                if (canControl) handleCommand("1", dimValue)
-                else toast.error(t("control.permissionDenied") || t("control.error"))
-              }}
+              onClick={handleApplyDim}
             >
-              {t("control.set")}
+              {sending && <Loader2 className="w-3 h-3 animate-spin mr-1 shrink-0" />}
+              {dimValue === 0 ? t("control.off") : t("control.on")}
             </Button>
           </div>
         </div>
       </div>
 
       {/* Footer */}
-      <div className="pt-2 border-t border-border/60">
-        <div className="flex items-center justify-between text-xs">
+      <div className="pt-1.5 sm:pt-2 border-t border-border/60">
+        <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs">
           {isValidGPS(device.lat, device.lng) ? (
             <a
               href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(device.lat)},${encodeURIComponent(device.lng)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-primary hover:text-primary/80 font-medium transition-colors hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-primary hover:text-primary/80 font-medium transition-colors hover:underline cursor-pointer shrink-0"
             >
-              <MapPin className="w-3.5 h-3.5" />
+              <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               <span>{t("popup.navigate")}</span>
             </a>
           ) : (
             <span />
           )}
-          <span className="text-[11px] text-muted-foreground text-right truncate">
+          <span className="text-[10px] sm:text-[11px] text-muted-foreground text-right truncate">
             {t("popup.lastUpdate")} {detail.last_update || "-"}
           </span>
         </div>
@@ -817,7 +789,9 @@ export default function MapContainerComponent({
 
 function MapLegend() {
   const t = useTranslations("MapGlobal")
-  const [isExpanded, setIsExpanded] = useState(true)
+  const [isExpanded, setIsExpanded] = useState(
+    () => (typeof window !== "undefined" ? window.innerWidth >= 768 : true)
+  )
 
   return (
     <div className="absolute bottom-3 left-3 bg-background/95 text-foreground backdrop-blur-md rounded-lg shadow-lg border border-border/60 text-xs z-[450] max-w-[280px] sm:max-w-[320px] transition-all duration-200">

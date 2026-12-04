@@ -200,6 +200,15 @@
   line-height: 1.5 !important;
   overflow: hidden !important;
 }
+@media (max-width: 639px) {
+  .leaflet-popup-content {
+    margin: 0.625rem !important;
+    max-width: calc(100vw - 4.5rem) !important;
+    max-height: 65dvh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+}
 .leaflet-container a.leaflet-popup-close-button {
   color: var(--muted-foreground) !important;
   padding: 8px 8px 0 0 !important;
@@ -231,6 +240,20 @@
 }
 .gm-style .gm-style-iw-d::-webkit-scrollbar {
   display: none !important;
+}
+@media (max-width: 639px) {
+  .gm-style .gm-style-iw-c {
+    padding: 0.625rem !important;
+    overflow: hidden !important;
+    max-width: min(285px, calc(100vw - 3rem)) !important;
+    max-height: 65dvh !important;
+  }
+  .gm-style .gm-style-iw-d {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    max-height: calc(65dvh - 1.25rem) !important;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 .gm-style .gm-style-iw-d p {
   margin: 0 !important;

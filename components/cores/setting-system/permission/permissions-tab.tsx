@@ -97,6 +97,17 @@ export function PermissionsClient({
   const hasFetchedRolesFallbackRef = React.useRef(false)
   const fetchRequestIdRef = React.useRef(0)
   const fetchErrorTextRef = React.useRef(t("fetchError"))
+  const dataRef = React.useRef<MenuData[]>(data)
+  const selectedRoleRef = React.useRef<string>(selectedRole)
+  const toggleSeqRef = React.useRef<Map<string, number>>(new Map())
+
+  React.useEffect(() => {
+    dataRef.current = data
+  }, [data])
+
+  React.useEffect(() => {
+    selectedRoleRef.current = selectedRole
+  }, [selectedRole])
 
   React.useEffect(() => {
     fetchErrorTextRef.current = t("fetchError")
@@ -160,9 +171,40 @@ export function PermissionsClient({
         toast.error(t("higherRoleReadOnly"), { id: "menu-setting-toast" })
         return
       }
-      try {
-        const updatedItem = { ...item, [field]: value }
 
+      const targetRole = selectedRole
+      const rowKey = `${targetRole}::${item.menu_id}`
+      const seq = (toggleSeqRef.current.get(rowKey) ?? 0) + 1
+      toggleSeqRef.current.set(rowKey, seq)
+
+      const latestItem = dataRef.current.find((d) => d.menu_id === item.menu_id) ?? item
+      const previousFieldValue = latestItem[field as keyof MenuData]
+      const updatedItem: MenuData = { ...latestItem, [field]: value }
+
+      // Optimistic UI update: reflect toggle immediately
+      const nextOptimisticData = dataRef.current.map((d) =>
+        d.menu_id === item.menu_id ? updatedItem : d
+      )
+      dataRef.current = nextOptimisticData
+      menuCacheRef.current.set(targetRole, nextOptimisticData)
+      setData(nextOptimisticData)
+
+      const rollbackToggle = () => {
+        if (toggleSeqRef.current.get(rowKey) !== seq) return
+        const cachedRoleData = menuCacheRef.current.get(targetRole)
+        if (cachedRoleData) {
+          const rolledBack = cachedRoleData.map((d) =>
+            d.menu_id === item.menu_id ? { ...d, [field]: previousFieldValue } : d
+          )
+          menuCacheRef.current.set(targetRole, rolledBack)
+          if (selectedRoleRef.current === targetRole) {
+            dataRef.current = rolledBack
+            setData(rolledBack)
+          }
+        }
+      }
+
+      try {
         const payload = [
           {
             menu_id: updatedItem.menu_id,
@@ -174,22 +216,22 @@ export function PermissionsClient({
 
         const jsonValue = JSON.stringify(payload)
 
-        const result = await settingMenuAction(selectedRole, jsonValue)
+        const result = await settingMenuAction(targetRole, jsonValue)
 
         if (result && result.result) {
-          setData((prevData) => {
-            const nextData = prevData.map((d) => (d.menu_id === item.menu_id ? updatedItem : d))
-            menuCacheRef.current.set(selectedRole, nextData)
-            return nextData
-          })
-          toast.success(t("saveSuccess"), { id: "menu-setting-toast" })
+          if (toggleSeqRef.current.get(rowKey) === seq) {
+            toast.success(t("saveSuccess"), { id: "menu-setting-toast" })
+          }
         } else if (result?.apiName === "Role Hierarchy Guard") {
+          rollbackToggle()
           toast.error(t("higherRoleReadOnly"), { id: "menu-setting-toast" })
         } else {
+          rollbackToggle()
           toast.error(t("saveError"), { id: "menu-setting-toast" })
         }
       } catch (error) {
         console.error("Toggle error", error)
+        rollbackToggle()
         toast.error(t("saveError"), { id: "menu-setting-toast" })
       }
     },

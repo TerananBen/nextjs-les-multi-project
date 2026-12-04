@@ -53,27 +53,50 @@ export default async function PersonalPage() {
   })
 
   const rolesByProject: Record<string, KeycloakRoleItem[]> = {}
-  await Promise.all(
-    projectList.map(async (p) => {
-      const targetParam = p.uuid || (p.code ? p.code.replace(/_/g, "-") : undefined) || p.id
-      const r = await getKeycloakRolesAction(targetParam)
-      const filtered = isSuperAdmin
-        ? r
-        : r.filter((role) => !role.name.toLowerCase().includes("superadmin"))
-      rolesByProject[p.id] = filtered
-      rolesByProject[p.id.toLowerCase()] = filtered
-      rolesByProject[p.id.replace(/-/g, "_")] = filtered
-      if (p.uuid) {
-        rolesByProject[p.uuid] = filtered
-        rolesByProject[p.uuid.toLowerCase()] = filtered
+  const normalizedCurrentId = currentProjectId.toLowerCase()
+  const targetProjects = isSuperAdmin
+    ? projectList
+    : projectList.filter(
+        (p) =>
+          p.id.toLowerCase() === normalizedCurrentId ||
+          p.uuid?.toLowerCase() === normalizedCurrentId ||
+          p.code?.toLowerCase() === normalizedCurrentId ||
+          p.code?.replace(/_/g, "-").toLowerCase() === normalizedCurrentId
+      )
+
+  const projectsToFetch =
+    targetProjects.length > 0
+      ? targetProjects
+      : [{ id: currentProjectId, uuid: undefined, code: currentProjectId }]
+
+  const CONCURRENCY_LIMIT = 5
+  let cursor = 0
+  const workers = Array.from(
+    { length: Math.min(CONCURRENCY_LIMIT, projectsToFetch.length) },
+    async () => {
+      while (cursor < projectsToFetch.length) {
+        const p = projectsToFetch[cursor++]
+        const targetParam = p.uuid || (p.code ? p.code.replace(/_/g, "-") : undefined) || p.id
+        const r = await getKeycloakRolesAction(targetParam)
+        const filtered = isSuperAdmin
+          ? r
+          : r.filter((role) => !role.name.toLowerCase().includes("superadmin"))
+        rolesByProject[p.id] = filtered
+        rolesByProject[p.id.toLowerCase()] = filtered
+        rolesByProject[p.id.replace(/-/g, "_")] = filtered
+        if (p.uuid) {
+          rolesByProject[p.uuid] = filtered
+          rolesByProject[p.uuid.toLowerCase()] = filtered
+        }
+        if (p.code) {
+          rolesByProject[p.code] = filtered
+          rolesByProject[p.code.toLowerCase()] = filtered
+          rolesByProject[p.code.replace(/_/g, "-").toLowerCase()] = filtered
+        }
       }
-      if (p.code) {
-        rolesByProject[p.code] = filtered
-        rolesByProject[p.code.toLowerCase()] = filtered
-        rolesByProject[p.code.replace(/_/g, "-").toLowerCase()] = filtered
-      }
-    })
+    }
   )
+  await Promise.all(workers)
 
   const filteredRealmRoles = isSuperAdmin
     ? realmRoles

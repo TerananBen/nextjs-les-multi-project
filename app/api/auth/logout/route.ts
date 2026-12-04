@@ -7,6 +7,11 @@ import {
 } from "@/lib/keycloak"
 import { resolveProjectSlug, isIpAddress, DEFAULT_PROJECT } from "@/config/projects"
 import { decryptCookieValue } from "@/lib/cookie-crypto"
+import {
+  ACTIVE_SESSION_SUB_COOKIE,
+  LOGGED_OUT_SUB_MARKER,
+  getSharedCookieDomain,
+} from "@/lib/auth-cookies"
 
 export async function GET(request: NextRequest) {
   const refreshToken = await decryptCookieValue(request.cookies.get("refresh_token")?.value)
@@ -98,6 +103,23 @@ export async function GET(request: NextRequest) {
   response.cookies.delete("current_tenant")
   response.cookies.delete("remember_me")
   response.cookies.delete("pkce_verifier")
+
+  // Mark session as logged out across all sibling subdomains so stale host-only cookies
+  // left on other project subdomains are rejected immediately.
+  const sharedDomain = getSharedCookieDomain(host)
+  const usingHttps = !isLocal && (proto === "https" || process.env.USING_HTTPS === "true")
+  if (sharedDomain) {
+    response.cookies.set(ACTIVE_SESSION_SUB_COOKIE, LOGGED_OUT_SUB_MARKER, {
+      path: "/",
+      domain: sharedDomain,
+      httpOnly: true,
+      secure: usingHttps,
+      sameSite: "lax",
+      maxAge: 86400,
+    })
+  } else {
+    response.cookies.delete(ACTIVE_SESSION_SUB_COOKIE)
+  }
 
   return response
 }

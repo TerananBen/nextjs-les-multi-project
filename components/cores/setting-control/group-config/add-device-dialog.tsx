@@ -308,37 +308,44 @@ export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDev
                 />
               </div>
 
-              <div className="w-full md:w-[300px]">
-                <Combobox value={selectedImsi} onValueChange={setSelectedImsi}>
-                  <ComboboxInput
-                    className="cursor-pointer h-10 w-full rounded-md border-input bg-background focus:bg-background"
-                    placeholder={t("selectDevice", { defaultValue: "Select Device" })}
-                  />
-                  <ComboboxContent
-                    searchPlaceholder={t("searchDevice", { defaultValue: "Search IMSI..." })}
-                  >
-                    <ComboboxEmpty>
-                      {t("noDeviceFound", { defaultValue: "No device found." })}
-                    </ComboboxEmpty>
-                    <ComboboxList>
-                      {availableImsis.map((imsi) => (
-                        <ComboboxItem key={imsi} value={imsi}>
-                          {imsi}
-                        </ComboboxItem>
-                      ))}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
+              <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+                <div className="flex-1 min-w-0 md:w-[300px] md:flex-initial">
+                  <Combobox value={selectedImsi} onValueChange={setSelectedImsi}>
+                    <ComboboxInput
+                      className="cursor-pointer h-10 w-full rounded-md border-input bg-background focus:bg-background"
+                      placeholder={t("selectDevice", { defaultValue: "Select Device" })}
+                    />
+                    <ComboboxContent
+                      searchPlaceholder={t("searchDevice", { defaultValue: "Search IMSI..." })}
+                    >
+                      <ComboboxEmpty>
+                        {t("noDeviceFound", { defaultValue: "No device found." })}
+                      </ComboboxEmpty>
+                      <ComboboxList>
+                        {availableImsis.map((imsi) => (
+                          <ComboboxItem key={imsi} value={imsi}>
+                            {imsi}
+                          </ComboboxItem>
+                        ))}
+                      </ComboboxList>
+                    </ComboboxContent>
+                  </Combobox>
+                </div>
+                <Button
+                  onClick={handleAddDevice}
+                  disabled={!selectedImsi || isAddingDevice}
+                  title={t("add", { defaultValue: "Add" })}
+                  aria-label={t("add", { defaultValue: "Add" })}
+                  className="cursor-pointer shrink-0 h-10 w-10 p-0 md:w-auto md:px-4"
+                >
+                  {isAddingDevice ? (
+                    <Loader2 className="h-4 w-4 animate-spin md:mr-2" />
+                  ) : (
+                    <Plus className="h-4 w-4 md:mr-2" />
+                  )}
+                  <span className="hidden md:inline">{t("add", { defaultValue: "Add" })}</span>
+                </Button>
               </div>
-              <Button
-                onClick={handleAddDevice}
-                disabled={!selectedImsi || isAddingDevice}
-                className="cursor-pointer w-full md:w-auto"
-              >
-                {isAddingDevice && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <Plus className="mr-2 h-4 w-4" />
-                {t("add", { defaultValue: "Add" })}
-              </Button>
             </div>
 
             <div className="flex-1 overflow-hidden border rounded-md min-h-0 flex flex-col">

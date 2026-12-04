@@ -19,6 +19,7 @@ import {
 } from "@/config/projects"
 import { markEmailVerified } from "@/lib/verify-email-store"
 import { encryptCookieValue } from "@/lib/cookie-crypto"
+import { ACTIVE_SESSION_SUB_COOKIE, getSharedCookieDomain } from "@/lib/auth-cookies"
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
@@ -257,6 +258,16 @@ export async function GET(request: NextRequest) {
     cookieStore.set("id_token", encryptedIdToken, cookieOptions)
   }
 
+  // Sync active user subject across sibling subdomains so stale host-only cookies from
+  // a previously logged-in user on another project subdomain are immediately invalidated.
+  const sharedDomain = getSharedCookieDomain(host)
+  if (payload?.sub && sharedDomain) {
+    cookieStore.set(ACTIVE_SESSION_SUB_COOKIE, payload.sub, {
+      ...cookieOptions,
+      domain: sharedDomain,
+    })
+  }
+
   if (activeProjectId) {
     cookieStore.set("current_project", activeProjectId, clientCookieOptions)
   }
@@ -359,6 +370,12 @@ export async function GET(request: NextRequest) {
     }
     if (encryptedIdToken) {
       closeResponse.cookies.set("id_token", encryptedIdToken, cookieOptions)
+    }
+    if (payload?.sub && sharedDomain) {
+      closeResponse.cookies.set(ACTIVE_SESSION_SUB_COOKIE, payload.sub, {
+        ...cookieOptions,
+        domain: sharedDomain,
+      })
     }
     if (activeProjectId) {
       closeResponse.cookies.set("current_project", activeProjectId, clientCookieOptions)

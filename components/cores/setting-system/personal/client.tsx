@@ -470,8 +470,8 @@ export function PersonalClient({
         {/* Row 1: Filters (Project for SuperAdmin, Role, Status, Last Login) */}
         <div
           className={cn(
-            "grid grid-cols-1 gap-2.5 w-full",
-            isSuperAdmin ? "sm:grid-cols-2 md:grid-cols-4" : "sm:grid-cols-3"
+            "grid grid-cols-2 gap-2 sm:gap-2.5 w-full",
+            isSuperAdmin ? "md:grid-cols-4" : "sm:grid-cols-3"
           )}
         >
           {/* Project Filter - Superadmin Only */}
@@ -483,7 +483,7 @@ export function PersonalClient({
                 setRoleFilter("ALL")
               }}
             >
-              <SelectTrigger className="h-9 w-full bg-background cursor-pointer text-xs">
+              <SelectTrigger className="h-9 w-full min-w-0 bg-background cursor-pointer text-xs">
                 <SelectValue placeholder={t("filter.allProjects")} />
               </SelectTrigger>
               <SelectContent>
@@ -501,7 +501,7 @@ export function PersonalClient({
 
           {/* Role Filter */}
           <Select value={roleFilter} onValueChange={setRoleFilter}>
-            <SelectTrigger className="h-9 w-full bg-background cursor-pointer text-xs">
+            <SelectTrigger className="h-9 w-full min-w-0 bg-background cursor-pointer text-xs">
               <SelectValue placeholder={t("filter.allRoles")} />
             </SelectTrigger>
             <SelectContent>
@@ -518,7 +518,7 @@ export function PersonalClient({
 
           {/* Status Filter */}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 w-full bg-background cursor-pointer text-xs">
+            <SelectTrigger className="h-9 w-full min-w-0 bg-background cursor-pointer text-xs">
               <SelectValue placeholder={t("filter.allStatuses")} />
             </SelectTrigger>
             <SelectContent>
@@ -540,7 +540,7 @@ export function PersonalClient({
               <Button
                 variant="outline"
                 className={cn(
-                  "h-9 w-full bg-background justify-start text-left font-normal cursor-pointer text-xs truncate",
+                  "h-9 w-full min-w-0 bg-background justify-start text-left font-normal cursor-pointer text-xs truncate",
                   !selectedDate && "text-muted-foreground"
                 )}
               >
@@ -579,7 +579,7 @@ export function PersonalClient({
         </div>
 
         {/* Row 2: Search Input and Add Button */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
+        <div className="flex flex-row items-center gap-2 sm:gap-2.5 w-full">
           <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
@@ -602,12 +602,15 @@ export function PersonalClient({
           <Button
             onClick={handleAdd}
             disabled={!isWritable}
+            title={t("addUser")}
+            aria-label={t("addUser")}
             className={cn(
-              "cursor-pointer shrink-0 h-9 px-4 text-xs font-medium shadow-2xs w-full sm:w-auto",
+              "cursor-pointer shrink-0 h-9 w-9 p-0 sm:w-auto sm:px-4 text-xs font-medium shadow-2xs",
               !isWritable && "opacity-50 cursor-not-allowed"
             )}
           >
-            <Plus className="mr-1.5 h-4 w-4" /> {t("addUser")}
+            <Plus className="h-4 w-4 sm:mr-1.5" />
+            <span className="hidden sm:inline">{t("addUser")}</span>
           </Button>
         </div>
       </div>

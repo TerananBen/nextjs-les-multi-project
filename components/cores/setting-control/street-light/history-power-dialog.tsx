@@ -277,7 +277,7 @@ export function HistoryPowerDialog({ imei, deviceName }: HistoryPowerDialogProps
 
         <div className="flex flex-col flex-1 overflow-hidden bg-muted/20">
           {/* Controls Bar */}
-          <div className="p-3.5 bg-background border-b space-y-2.5">
+          <div className="p-2.5 sm:p-3.5 bg-background border-b space-y-2 sm:space-y-2.5 shrink-0">
             {/* Filter Toolbar: Full width, balanced layout */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full">
               {/* Date Picker with integrated Clear button (flex-1) */}
@@ -433,42 +433,54 @@ export function HistoryPowerDialog({ imei, deviceName }: HistoryPowerDialogProps
             </div>
 
             {/* Row 2: Summary Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t">
-              <div className="flex flex-col items-center justify-center p-3 rounded-xl bg-muted/80 border border-border shadow-2xs">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <Zap className="h-3.5 w-3.5 text-amber-500" />
-                  {t("powerHistory.labels.averagePower", { defaultValue: "Average Power" })}
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-3 pt-2 sm:pt-3 border-t">
+              <div className="flex flex-col items-center justify-center p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-muted/80 border border-border shadow-2xs min-w-0">
+                <span className="flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-medium text-muted-foreground w-full min-w-0">
+                  <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-500 shrink-0" />
+                  <span className="truncate">
+                    {t("powerHistory.labels.averagePower", { defaultValue: "Average Power" })}
+                  </span>
                 </span>
-                <span className="text-lg font-bold font-mono text-foreground mt-1">
+                <span className="text-xs sm:text-lg font-bold font-mono text-foreground mt-0.5 sm:mt-1 truncate max-w-full">
                   {averagePower}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">W</span>
+                  <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                    W
+                  </span>
                 </span>
               </div>
-              <div className="flex flex-col items-center justify-center p-3 rounded-xl bg-muted/80 border border-border shadow-2xs">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <Activity className="h-3.5 w-3.5 text-sky-500" />
-                  {t("powerHistory.labels.averageVoltage", { defaultValue: "Average Voltage" })}
+              <div className="flex flex-col items-center justify-center p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-muted/80 border border-border shadow-2xs min-w-0">
+                <span className="flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-medium text-muted-foreground w-full min-w-0">
+                  <Activity className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-sky-500 shrink-0" />
+                  <span className="truncate">
+                    {t("powerHistory.labels.averageVoltage", { defaultValue: "Average Voltage" })}
+                  </span>
                 </span>
-                <span className="text-lg font-bold font-mono text-foreground mt-1">
+                <span className="text-xs sm:text-lg font-bold font-mono text-foreground mt-0.5 sm:mt-1 truncate max-w-full">
                   {averageVoltage}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">V</span>
+                  <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                    V
+                  </span>
                 </span>
               </div>
-              <div className="flex flex-col items-center justify-center p-3 rounded-xl bg-muted/80 border border-border shadow-2xs">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
-                  {t("powerHistory.labels.averageCurrent", { defaultValue: "Average Current" })}
+              <div className="flex flex-col items-center justify-center p-1.5 sm:p-3 rounded-lg sm:rounded-xl bg-muted/80 border border-border shadow-2xs min-w-0">
+                <span className="flex items-center justify-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-medium text-muted-foreground w-full min-w-0">
+                  <TrendingUp className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-500 shrink-0" />
+                  <span className="truncate">
+                    {t("powerHistory.labels.averageCurrent", { defaultValue: "Average Current" })}
+                  </span>
                 </span>
-                <span className="text-lg font-bold font-mono text-foreground mt-1">
+                <span className="text-xs sm:text-lg font-bold font-mono text-foreground mt-0.5 sm:mt-1 truncate max-w-full">
                   {averageCurrent}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">mA</span>
+                  <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                    mA
+                  </span>
                 </span>
               </div>
             </div>
           </div>
 
           {/* Table Area */}
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 min-h-0">
             <div className="rounded-md border bg-background shadow-xs overflow-hidden">
               <Table>
                 <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-xs">

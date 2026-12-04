@@ -94,6 +94,7 @@ export async function GET(request: NextRequest) {
   // Clear any existing session tokens so a fresh login is forced
   response.cookies.delete("jwt")
   response.cookies.delete("refresh_token")
+  response.cookies.delete("id_token")
   response.cookies.delete("menuRole")
 
   return response

@@ -49,28 +49,28 @@ export function MenuSuperadminClient({
         onValueChange={setActiveTab}
         className="w-full flex-1 flex flex-col gap-2.5"
       >
-        <div className="flex items-center justify-center w-full">
-          <TabsList className="h-9 p-1 bg-muted/60">
+        <div className="flex items-center justify-center w-full max-w-full overflow-x-auto">
+          <TabsList className="h-9 p-1 bg-muted/60 max-w-full w-full sm:w-auto">
             <TabsTrigger
               value="projects"
-              className="h-7.5 text-xs sm:text-sm px-4 cursor-pointer gap-2 data-[state=active]:bg-background"
+              className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-4 cursor-pointer gap-1 sm:gap-2 min-w-0 data-[state=active]:bg-background"
             >
-              <Folders className="h-4 w-4" />
-              {t("tabs.projects")}
+              <Folders className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+              <span className="truncate">{t("tabs.projects")}</span>
             </TabsTrigger>
             <TabsTrigger
               value="pipeline"
-              className="h-7.5 text-xs sm:text-sm px-4 cursor-pointer gap-2 data-[state=active]:bg-background"
+              className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-4 cursor-pointer gap-1 sm:gap-2 min-w-0 data-[state=active]:bg-background"
             >
-              <Clock className="h-4 w-4" />
-              {t("tabs.pipeline")}
+              <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+              <span className="truncate">{t("tabs.pipeline")}</span>
             </TabsTrigger>
             <TabsTrigger
               value="apiSettings"
-              className="h-7.5 text-xs sm:text-sm px-4 cursor-pointer gap-2 data-[state=active]:bg-background"
+              className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-4 cursor-pointer gap-1 sm:gap-2 min-w-0 data-[state=active]:bg-background"
             >
-              <Code2 className="h-4 w-4" />
-              {t("tabs.apiSettings")}
+              <Code2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+              <span className="truncate">{t("tabs.apiSettings")}</span>
             </TabsTrigger>
           </TabsList>
         </div>

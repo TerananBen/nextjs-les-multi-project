@@ -38,6 +38,7 @@ import { Badge } from "@/components/ui/badge"
 import {
   Loader2,
   Search,
+  Sun,
   Wifi,
   WifiOff,
   RefreshCw,
@@ -336,12 +337,13 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
     })
   }, [])
 
-  const handleSendCommand = async (commandType: "0" | "1") => {
+  const handleSendCommand = async () => {
     if (selectedImsis.size === 0) {
       toast.warning(t("selectDeviceWarning"))
       return
     }
 
+    const commandType: "0" | "1" = dimPercent === 0 ? "0" : "1"
     setIsSending(true)
     setCommandToken(null) // Reset previous token
 
@@ -429,121 +431,50 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
           </div>
         </DialogHeader>
 
-        <div className="p-4 sm:p-5 flex flex-col flex-1 min-h-0 gap-4 overflow-hidden">
+        <div className="p-3 sm:p-5 flex flex-col flex-1 min-h-0 gap-3 sm:gap-4 overflow-hidden">
           {/* Control Panel */}
-          <div className="flex flex-col gap-4 p-4 border rounded-md bg-muted/20">
-            {/* Top Row: Brightness & Main Actions */}
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 w-full">
-              <div className="flex items-center gap-3 w-full xl:flex-1">
-                <span className="text-sm font-medium whitespace-nowrap">
-                  {t("brightness")}: {dimPercent}%
+          <div className="flex flex-col gap-3 shrink-0">
+            {/* Brightness Slider & On/Off Action (matching map/global) */}
+            <div className="bg-muted/30 p-2.5 sm:p-3 rounded-lg border border-border/60 space-y-2">
+              <div className="flex justify-between items-center text-xs sm:text-sm">
+                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+                  <Sun className="w-3.5 h-3.5" /> {t("brightness")}
                 </span>
-                <Slider
-                  value={[dimPercent]}
-                  onValueChange={(vals) => setDimPercent(vals[0])}
-                  max={100}
-                  step={1}
-                  className="flex-1 cursor-pointer"
-                />
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={dimPercent}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value)
-                    if (!isNaN(val) && val >= 0 && val <= 100) setDimPercent(val)
-                  }}
-                  className="w-[70px] h-9 shrink-0"
-                />
+                <span className="font-semibold tabular-nums">{dimPercent}%</span>
               </div>
-
-              <div className="flex items-center gap-2 w-full xl:w-auto shrink-0 justify-end">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="flex-1 min-w-0">
+                  <Slider
+                    value={[dimPercent]}
+                    onValueChange={(vals) => setDimPercent(vals[0])}
+                    max={100}
+                    step={1}
+                    className="cursor-pointer"
+                    disabled={isSending}
+                  />
+                </div>
                 <Button
-                  onClick={() => handleSendCommand("1")}
+                  type="button"
+                  size="sm"
+                  variant={dimPercent === 0 ? "destructive" : "default"}
+                  onClick={handleSendCommand}
                   disabled={isSending || selectedImsis.size === 0}
-                  className="flex-1 xl:flex-none cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className={cn(
+                    "h-8 sm:h-9 px-3 sm:px-4 text-xs sm:text-sm font-medium cursor-pointer shrink-0",
+                    dimPercent > 0 &&
+                      "bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-600 dark:hover:bg-emerald-700"
+                  )}
                 >
-                  <Power className="w-4 h-4 mr-2" />
-                  {t("on")}
-                </Button>
-                <Button
-                  onClick={() => handleSendCommand("0")}
-                  disabled={isSending || selectedImsis.size === 0}
-                  variant="destructive"
-                  className="flex-1 xl:flex-none cursor-pointer"
-                >
-                  <PowerOff className="w-4 h-4 mr-2" />
-                  {t("off")}
+                  {isSending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5 shrink-0" />
+                  ) : dimPercent === 0 ? (
+                    <PowerOff className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                  ) : (
+                    <Power className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                  )}
+                  {dimPercent === 0 ? t("off") : t("on")}
                 </Button>
               </div>
-            </div>
-
-            {/* Quick Presets Row */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50">
-              <span className="text-sm font-medium text-foreground/80 mr-1">
-                {t("quickPresets")}:
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-7 sm:h-8 px-2.5 sm:px-3 text-xs sm:text-sm cursor-pointer",
-                  dimPercent === 0 && "border-primary bg-primary/10 text-primary font-medium"
-                )}
-                onClick={() => setDimPercent(0)}
-              >
-                {t("presetOff")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-7 sm:h-8 px-2.5 sm:px-3 text-xs sm:text-sm cursor-pointer",
-                  dimPercent === 25 && "border-primary bg-primary/10 text-primary font-medium"
-                )}
-                onClick={() => setDimPercent(25)}
-              >
-                {t("preset25")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-7 sm:h-8 px-2.5 sm:px-3 text-xs sm:text-sm cursor-pointer",
-                  dimPercent === 50 && "border-primary bg-primary/10 text-primary font-medium"
-                )}
-                onClick={() => setDimPercent(50)}
-              >
-                {t("preset50")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-7 sm:h-8 px-2.5 sm:px-3 text-xs sm:text-sm cursor-pointer",
-                  dimPercent === 75 && "border-primary bg-primary/10 text-primary font-medium"
-                )}
-                onClick={() => setDimPercent(75)}
-              >
-                {t("preset75")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-7 sm:h-8 px-2.5 sm:px-3 text-xs sm:text-sm cursor-pointer",
-                  dimPercent === 100 && "border-primary bg-primary/10 text-primary font-medium"
-                )}
-                onClick={() => setDimPercent(100)}
-              >
-                {t("preset100")}
-              </Button>
             </div>
 
             {/* Bottom Row: Search & Advanced Actions */}
@@ -584,22 +515,25 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
           </div>
 
           {/* Table Header Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-xs font-normal">
+          <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 px-0.5 sm:px-1 text-[11px] sm:text-xs text-muted-foreground shrink-0">
+            <div className="flex items-center min-w-0">
+              <Badge
+                variant="outline"
+                className="text-[11px] sm:text-xs font-normal px-2 py-0.5 max-w-full truncate"
+              >
                 {t("selectedCount", { count: selectedImsis.size })} /{" "}
                 {t("totalCount", { count: filteredData.length })}
               </Badge>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
+              <span className="flex items-center gap-1 sm:gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block shrink-0" />
                 <span>
                   {onlineCount} {t("online")}
                 </span>
               </span>
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="h-2 w-2 rounded-full bg-muted-foreground/40 inline-block" />
+              <span className="flex items-center gap-1 sm:gap-1.5 text-muted-foreground">
+                <span className="h-2 w-2 rounded-full bg-muted-foreground/40 inline-block shrink-0" />
                 <span>
                   {offlineCount} {t("offline")}
                 </span>

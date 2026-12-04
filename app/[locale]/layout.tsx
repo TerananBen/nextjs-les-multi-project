@@ -17,9 +17,22 @@ export async function generateMetadata(): Promise<Metadata> {
   const config = await getProjectConfig()
   return {
     title: config.name,
-    description: `Street Light IoT Web Control - ${config.name}`,
+    description: "Lighting Management System",
     icons: {
       icon: config.appIcon || "/logo-le.svg",
+    },
+    openGraph: {
+      type: "website",
+      siteName: "LES Platform",
+      title: "LES Platform",
+      description: "Lighting Management System",
+      images: ["/logo-le.svg"],
+    },
+    twitter: {
+      card: "summary",
+      title: "LES Platform",
+      description: "Lighting Management System",
+      images: ["/logo-le.svg"],
     },
   }
 }
@@ -38,8 +51,7 @@ export default async function RootLayout({
     notFound()
   }
 
-  const messages = await getMessages()
-  const projectConfig = await getProjectConfig()
+  const [messages, projectConfig] = await Promise.all([getMessages(), getProjectConfig()])
   const projectThemeStyle = getThemeStyle(projectConfig.color)
 
   // Get base font size from env or default to 16

@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { invalidateAuthorizedMenuCache } from "@/app/actions/auth"
 import { fetchNestJs } from "@/lib/nestjs"
 import { getActiveProjectCode } from "@/lib/project"
 import { getAuthToken } from "@/lib/auth-cookies"
@@ -126,6 +127,7 @@ export async function saveApiMenuSettingAction(
       const isSuccess = Boolean(res.result || res.success)
       if (isSuccess) {
         invalidateApiVersionCache(activeProject)
+        await invalidateAuthorizedMenuCache()
       }
       try {
         revalidatePath("/setting-system/menu-superadmin")
@@ -168,6 +170,7 @@ export async function saveAllApiMenuSettingsAction(
     )
     if (res && Boolean(res.result || res.success)) {
       invalidateApiVersionCache(activeProject)
+      await invalidateAuthorizedMenuCache()
       try {
         revalidatePath("/setting-system/menu-superadmin")
       } catch {}
@@ -193,6 +196,7 @@ export async function saveAllApiMenuSettingsAction(
     const allOk = results.some((r) => r && Boolean(r.result || r.success))
     if (allOk) {
       invalidateApiVersionCache(activeProject)
+      await invalidateAuthorizedMenuCache()
     }
     try {
       revalidatePath("/", "layout")

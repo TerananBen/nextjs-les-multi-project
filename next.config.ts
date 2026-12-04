@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
     },
   },
   /* config options here */
+  compress: false,
   output: "standalone",
   experimental: {
     serverActions: {

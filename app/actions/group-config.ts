@@ -1,5 +1,7 @@
 "use server"
 
+import { updateTag } from "next/cache"
+
 import {
   GroupConfigData,
   ControlGroupResponse,
@@ -108,6 +110,12 @@ export async function addNewGroupNameAction(
         data.result === true ||
         data.success === true)
 
+    if (isSuccess) {
+      try {
+        updateTag("streetlights-groups")
+      } catch {}
+    }
+
     return {
       result: isSuccess,
       message: isSuccess ? undefined : data.message || "Failed to create group",
@@ -139,6 +147,9 @@ export async function deleteGroupConfigAction(
     }
 
     if (data.result && (data.dataReturn === true || data.dataReturn === undefined)) {
+      try {
+        updateTag("streetlights-groups")
+      } catch {}
       return { result: true }
     }
 

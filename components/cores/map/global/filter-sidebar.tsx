@@ -77,19 +77,19 @@ export default function FilterSidebar({
   return (
     <div className="flex flex-col gap-2 w-full relative z-10 px-0 pb-0 shrink-0">
       {/* Main Filter Toolbar */}
-      <Card className="p-2.5 shadow-2xs border-border bg-card">
-        <div className="flex flex-col gap-2.5 w-full">
+      <Card className="p-2 sm:p-2.5 shadow-2xs border-border bg-card">
+        <div className="flex flex-col gap-2 sm:gap-2.5 w-full">
           {/* Search Row */}
-          <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center w-full">
+          <div className="flex flex-row gap-2 sm:gap-2.5 items-center w-full">
             {/* Search Type Selector */}
-            <div className="w-full sm:w-[180px] shrink-0">
+            <div className="w-[120px] sm:w-[180px] shrink-0">
               <Select
                 value={searchType}
                 onValueChange={(val: "group" | "imsi" | "street_light_name") => {
                   setSearchType(val)
                 }}
               >
-                <SelectTrigger className="cursor-pointer h-9 w-full bg-background border-input text-sm font-medium">
+                <SelectTrigger className="cursor-pointer h-9 w-full bg-background border-input text-xs sm:text-sm font-medium">
                   <div className="flex items-center truncate">
                     <SelectValue />
                   </div>
@@ -118,11 +118,11 @@ export default function FilterSidebar({
             </div>
 
             {/* Search Input (Combobox) */}
-            <div className="w-full sm:flex-1 min-w-0 relative z-[50]">
+            <div className="flex-1 min-w-0 relative z-[50]">
               <Combobox value={searchValue} onValueChange={setSearchValue}>
                 <ComboboxInput
                   placeholder={t("filters.all")}
-                  className="cursor-pointer h-9 bg-background border-input w-full text-sm"
+                  className="cursor-pointer h-9 bg-background border-input w-full text-xs sm:text-sm"
                 />
                 <ComboboxContent className="z-[9999]" searchPlaceholder={t("filters.search")}>
                   <ComboboxEmpty>{t("filters.noResult")}</ComboboxEmpty>
@@ -149,7 +149,7 @@ export default function FilterSidebar({
           <Separator className="bg-border/60" />
 
           {/* KPI / Status Summary Bar */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <StatusChip
               label={t("status.all")}
               count={counts.total}
@@ -183,17 +183,25 @@ export default function FilterSidebar({
             />
 
             {/* GPS Diagnostic Chips (Informational) */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 text-sm font-medium text-muted-foreground">
+            <div
+              title={t("status.withGps")}
+              aria-label={`${t("status.withGps")} ${counts.withGps}`}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 text-xs sm:text-sm font-medium text-muted-foreground"
+            >
               <MapIcon className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span className="truncate">{t("status.withGps")}</span>
-              <span className="font-bold text-foreground tabular-nums text-sm ml-0.5 shrink-0">
+              <span className="hidden sm:inline truncate">{t("status.withGps")}</span>
+              <span className="font-bold text-foreground tabular-nums text-xs sm:text-sm sm:ml-0.5 shrink-0">
                 {counts.withGps}
               </span>
             </div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 text-sm font-medium text-muted-foreground">
+            <div
+              title={t("status.noGps")}
+              aria-label={`${t("status.noGps")} ${counts.noGps}`}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 text-xs sm:text-sm font-medium text-muted-foreground"
+            >
               <MapIcon className="h-4 w-4 opacity-40 shrink-0" />
-              <span className="truncate">{t("status.noGps")}</span>
-              <span className="font-bold text-foreground tabular-nums text-sm ml-0.5 shrink-0">
+              <span className="hidden sm:inline truncate">{t("status.noGps")}</span>
+              <span className="font-bold text-foreground tabular-nums text-xs sm:text-sm sm:ml-0.5 shrink-0">
                 {counts.noGps}
               </span>
             </div>
@@ -240,18 +248,20 @@ function StatusChip({
     <button
       type="button"
       onClick={onClick}
+      title={label}
+      aria-label={`${label} ${count}`}
       className={cn(
-        "cursor-pointer inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-sm font-medium transition-all",
+        "cursor-pointer inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg border text-xs sm:text-sm font-medium transition-all",
         "focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring",
         variantStyles[variant],
         isActive && "shadow-2xs font-semibold ring-1 ring-ring/30"
       )}
     >
       {icon}
-      <span className="truncate">{label}</span>
+      <span className="hidden sm:inline truncate">{label}</span>
       <span
         className={cn(
-          "font-bold tabular-nums text-sm ml-0.5",
+          "font-bold tabular-nums text-xs sm:text-sm sm:ml-0.5",
           isActive ? "opacity-100" : "opacity-90"
         )}
       >

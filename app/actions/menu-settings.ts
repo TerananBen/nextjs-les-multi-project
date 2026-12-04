@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
+import { invalidateAuthorizedMenuCache } from "@/app/actions/auth"
 import {
   GetMenuResponse,
   KeycloakRoleItem,
@@ -31,6 +32,9 @@ interface NestMatrixResponse {
 }
 
 const API_URL = process.env.API_URL
+const ROLES_CACHE_TTL_MS = 60_000
+const rolesCache = new Map<string, { data: KeycloakRoleItem[]; expiresAt: number }>()
+const inFlightRoles = new Map<string, Promise<KeycloakRoleItem[]>>()
 
 const inMemoryMenuPermissions = new Map<
   string,
@@ -51,40 +55,90 @@ const DEFAULT_MENU_LIST: Omit<MenuData, "role_id" | "project_id">[] = DEFAULT_SY
 export async function getKeycloakRolesAction(
   projectCodeOverride?: string
 ): Promise<KeycloakRoleItem[]> {
-  try {
-    const targetProject = (projectCodeOverride || (await getActiveProjectCode()) || "").trim()
-    const query = targetProject ? `?project_id=${encodeURIComponent(targetProject)}` : ""
-    const headers: Record<string, string> = {}
-    if (targetProject) {
-      headers["X-Project-Name"] = targetProject
-    }
-    const roles = await fetchNestJs<KeycloakRoleItem[]>(`/api/permissions/roles${query}`, {
-      headers,
-      skipProject: !targetProject,
-    })
-    if (roles && Array.isArray(roles) && roles.length > 0) {
-      return roles
-    }
-  } catch (error) {
-    console.error("Error fetching Keycloak roles:", error)
+  const targetProject = (projectCodeOverride || (await getActiveProjectCode()) || "").trim()
+  const cacheKey = `project::${targetProject.toLowerCase()}`
+
+  const cached = rolesCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data
   }
 
-  return []
+  const existingInFlight = inFlightRoles.get(cacheKey)
+  if (existingInFlight) {
+    return existingInFlight
+  }
+
+  const pending = (async (): Promise<KeycloakRoleItem[]> => {
+    try {
+      const query = targetProject ? `?project_id=${encodeURIComponent(targetProject)}` : ""
+      const headers: Record<string, string> = {}
+      if (targetProject) {
+        headers["X-Project-Name"] = targetProject
+      }
+      const roles = await fetchNestJs<KeycloakRoleItem[]>(`/api/permissions/roles${query}`, {
+        headers,
+        skipProject: !targetProject,
+      })
+      if (roles && Array.isArray(roles) && roles.length > 0) {
+        rolesCache.set(cacheKey, {
+          data: roles,
+          expiresAt: Date.now() + ROLES_CACHE_TTL_MS,
+        })
+        return roles
+      }
+    } catch (error) {
+      console.error("Error fetching Keycloak roles:", error)
+    }
+
+    return []
+  })().finally(() => {
+    if (inFlightRoles.get(cacheKey) === pending) {
+      inFlightRoles.delete(cacheKey)
+    }
+  })
+
+  inFlightRoles.set(cacheKey, pending)
+  return pending
 }
 
 export async function getRealmRolesAction(): Promise<KeycloakRoleItem[]> {
-  try {
-    const roles = await fetchNestJs<KeycloakRoleItem[]>("/api/permissions/roles", {
-      headers: { "X-Project-Name": "default" },
-    })
-    if (roles && Array.isArray(roles) && roles.length > 0) {
-      return roles
-    }
-  } catch (error) {
-    console.error("Error fetching Keycloak realm roles:", error)
+  const cacheKey = "realm::default"
+
+  const cached = rolesCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data
   }
 
-  return []
+  const existingInFlight = inFlightRoles.get(cacheKey)
+  if (existingInFlight) {
+    return existingInFlight
+  }
+
+  const pending = (async (): Promise<KeycloakRoleItem[]> => {
+    try {
+      const roles = await fetchNestJs<KeycloakRoleItem[]>("/api/permissions/roles", {
+        headers: { "X-Project-Name": "default" },
+      })
+      if (roles && Array.isArray(roles) && roles.length > 0) {
+        rolesCache.set(cacheKey, {
+          data: roles,
+          expiresAt: Date.now() + ROLES_CACHE_TTL_MS,
+        })
+        return roles
+      }
+    } catch (error) {
+      console.error("Error fetching Keycloak realm roles:", error)
+    }
+
+    return []
+  })().finally(() => {
+    if (inFlightRoles.get(cacheKey) === pending) {
+      inFlightRoles.delete(cacheKey)
+    }
+  })
+
+  inFlightRoles.set(cacheKey, pending)
+  return pending
 }
 
 export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
@@ -296,6 +350,9 @@ export async function settingMenuAction(
 
       if (nestResult) {
         const isSuccess = Boolean(nestResult.result || nestResult.success)
+        if (isSuccess) {
+          await invalidateAuthorizedMenuCache()
+        }
         if (isSuccess && isEditingOwnRole) {
           try {
             revalidatePath("/", "layout")

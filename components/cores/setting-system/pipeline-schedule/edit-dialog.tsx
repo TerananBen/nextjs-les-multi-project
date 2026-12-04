@@ -433,7 +433,7 @@ export function EditScheduleDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] overflow-hidden flex flex-col p-0 rounded-xl">
+      <DialogContent className="w-[95vw] sm:max-w-4xl lg:max-w-5xl max-h-[90dvh] overflow-hidden flex flex-col p-0 rounded-xl">
         <DialogHeader className="px-6 py-4 border-b border-border/40 shrink-0 text-left">
           <DialogTitle className="text-lg font-semibold flex items-center justify-start gap-2">
             {item ? t("editTitle") : t("addTitle")}
@@ -619,7 +619,7 @@ export function EditScheduleDialog({
                       <div className="text-center">{t("notificationStatus")}</div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-[1fr_1.2fr_210px_48px] bg-muted/70 p-2.5 font-medium text-xs text-muted-foreground border-b border-border">
+                    <div className="hidden sm:grid sm:grid-cols-[1fr_1.2fr_210px_48px] bg-muted/70 p-2.5 font-medium text-xs text-muted-foreground border-b border-border">
                       <div className="pl-1">{t("projectsHeader")}</div>
                       <div>{t("displayName")}</div>
                       <div className="pl-1">{t("projectDailyTimes")}</div>
@@ -676,26 +676,42 @@ export function EditScheduleDialog({
                         return (
                           <div
                             key={field.id}
-                            className="grid grid-cols-[1fr_1.2fr_210px_48px] p-2.5 items-center gap-2 hover:bg-muted/40 transition-colors text-xs"
+                            className="flex flex-col gap-2 p-3 sm:p-2.5 sm:grid sm:grid-cols-[1fr_1.2fr_210px_48px] sm:items-center hover:bg-muted/40 transition-colors text-xs"
                           >
-                            {/* Project Name (Plain text) */}
-                            <div className="pl-1 flex items-center min-w-0">
-                              <span className="text-xs font-medium text-foreground truncate">
+                            {/* Project Name (Plain text) + Mobile Delete Button */}
+                            <div className="flex items-center justify-between gap-2 min-w-0 sm:pl-1">
+                              <span
+                                className="text-xs font-semibold sm:font-medium text-foreground break-words sm:truncate"
+                                title={field.projectName || field.projectId}
+                              >
                                 {field.projectName || field.projectId}
                               </span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteProjectRow(index)}
+                                aria-label={t("delete")}
+                                className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 sm:hidden"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
                             </div>
 
                             {/* Display Name Input */}
-                            <div>
+                            <div className="space-y-1 sm:space-y-0 min-w-0">
+                              <span className="block sm:hidden text-[11px] text-muted-foreground">
+                                {t("displayName")}
+                              </span>
                               <Input
                                 {...form.register(`projects.${index}.displayName` as const)}
-                                className="h-8 text-xs bg-background"
+                                className="h-8 w-full text-xs bg-background"
                                 placeholder={field.projectName || "Display name"}
                               />
                             </div>
 
                             {/* Project Daily Times Input with Checkbox */}
-                            <div className="flex items-center justify-between gap-2 pl-1">
+                            <div className="flex items-center justify-between gap-2 sm:pl-1 min-w-0">
                               <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none shrink-0">
                                 <Checkbox
                                   checked={Boolean(hasCustomTime)}
@@ -718,18 +734,19 @@ export function EditScheduleDialog({
                                 <Input
                                   type="time"
                                   {...form.register(`projects.${index}.startTime` as const)}
-                                  className="h-8 w-24 text-xs bg-background font-mono text-center shrink-0"
+                                  className="h-8 w-24 text-xs bg-background font-mono text-center shrink-0 appearance-none [-webkit-appearance:none]"
                                 />
                               )}
                             </div>
 
-                            {/* Delete Button */}
-                            <div className="flex justify-center">
+                            {/* Delete Button (Desktop) */}
+                            <div className="hidden sm:flex justify-center">
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleDeleteProjectRow(index)}
+                                aria-label={t("delete")}
                                 className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />

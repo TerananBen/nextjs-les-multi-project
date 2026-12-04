@@ -1,7 +1,6 @@
 "use server"
 
-import { getProjectId } from "@/lib/project"
-import { resolveProjectSlug } from "@/config/projects"
+import { getActiveProjectCode } from "@/lib/project"
 import { fetchLesApi } from "@/lib/les-api"
 import { getMapApiVersion } from "@/app/actions/api-settings"
 
@@ -317,22 +316,24 @@ export interface ReadDataMqttResponse {
 }
 
 export async function readDataMqttAction(
-  gatewayId: string,
   imsi: string
 ): Promise<{ success: boolean; message?: string }> {
-  try {
-    const rawProjectId = await getProjectId()
-    const projectSlug = resolveProjectSlug(rawProjectId)
-    const version = await getMapApiVersion()
-    const waitTime = process.env.WAIT_TIME || "30"
+  const waitTime = process.env.WAIT_TIME || "30"
+  const timeoutMs = (Number(waitTime) + 5) * 1000
 
-    const randomToken = Math.random().toString(36).substring(2, 12)
-    const msg = JSON.stringify({ Type: "GetPower", TOKEN: randomToken })
+  try {
+    const projectCode = (await getActiveProjectCode()).trim().toUpperCase()
+    const version = await getMapApiVersion()
+
+    const generatedToken = Array.from(Array(15), () =>
+      Math.floor(Math.random() * 36).toString(36)
+    ).join("")
+    const message = JSON.stringify({ Type: "GetPower", TOKEN: generatedToken })
 
     const body = {
-      topic: `${gatewayId}/${imsi}`,
-      message: msg,
-      subscribe: `${projectSlug}/${imsi}`,
+      topic: imsi,
+      message,
+      subscribe: `${projectCode}/${imsi}`,
       wait_time: waitTime,
     }
 
@@ -341,9 +342,11 @@ export async function readDataMqttAction(
     >(`/api/v${version}/streetlights/commands/read-data-mqtt`, {
       method: "POST",
       body: JSON.stringify(body),
+      skipProject: true,
+      timeoutMs,
     })
 
-    if (data && (data.result === true || Boolean(data.dataReturn))) {
+    if (data && data.result && data.dataReturn) {
       return { success: true }
     }
     return { success: false, message: "Read Timeout" }

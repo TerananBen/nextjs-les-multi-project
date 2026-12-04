@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 import { switchProject } from "@/app/actions/project"
 import { resolveProjectUuid } from "@/config/projects"
 
@@ -159,14 +160,18 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
           <span className="sr-only">{t("buttonLabel")}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg">{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
+      <DialogContent className="sm:max-w-2xl max-h-[85dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-6 gap-3">
+        <DialogHeader className="shrink-0 text-left pr-8">
+          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+            {t("title")}
+          </DialogTitle>
+          <DialogDescription className="text-xs sm:text-sm text-left">
+            {t("description")}
+          </DialogDescription>
         </DialogHeader>
 
         {/* Search Input */}
-        <div className="relative">
+        <div className="relative shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
           <Input
             type="text"
@@ -178,12 +183,12 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
         </div>
 
         {/* Top Controls: Total Count & Rows per page */}
-        <div className="flex items-center justify-between text-sm text-muted-foreground px-1">
+        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm text-muted-foreground px-1 shrink-0">
           <div>
             {t("totalProjects")} {filteredProjects.length}
           </div>
           <div className="flex items-center space-x-2">
-            <p className="text-sm font-medium">{t("rowsPerPage")}</p>
+            <p className="text-xs sm:text-sm font-medium">{t("rowsPerPage")}</p>
             <Select value={`${pageSize}`} onValueChange={handlePageSizeChange}>
               <SelectTrigger className="h-8 w-[70px]">
                 <SelectValue placeholder={pageSize} />
@@ -199,10 +204,89 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
           </div>
         </div>
 
-        {/* Table */}
-        <div className="rounded-lg border border-border overflow-hidden">
+        {/* Mobile Card List */}
+        <div className="sm:hidden flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+          {paginatedProjects.length === 0 ? (
+            <div className="rounded-lg border border-border py-8 text-center text-sm text-muted-foreground">
+              {t("noProjectsFound")}
+            </div>
+          ) : (
+            paginatedProjects.map((project) => {
+              const isCurrent = isCurrentProject(project)
+              const isSelectedProcessing =
+                isPending && (selectedTarget === project.id || selectedTarget === project.code)
+
+              return (
+                <div
+                  key={project.id}
+                  className={cn(
+                    "flex items-center justify-between gap-2.5 p-3 rounded-lg border transition-colors",
+                    isCurrent ? "border-primary/40 bg-primary/5" : "border-border bg-card"
+                  )}
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono text-xs font-semibold text-foreground truncate">
+                        {getProjectCode(project)}
+                      </span>
+                      {isCurrent ? (
+                        <Badge
+                          variant="default"
+                          className="gap-1 text-[11px] px-1.5 py-0 h-5 bg-primary text-primary-foreground select-none shrink-0"
+                        >
+                          <Check className="h-3 w-3" />
+                          {t("active")}
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] px-1.5 py-0 h-5 text-muted-foreground select-none shrink-0"
+                        >
+                          {t("available")}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-foreground truncate" title={project.name}>
+                      {project.name}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0">
+                    {isCurrent ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled
+                        className="h-8 px-2.5 text-xs text-muted-foreground cursor-default"
+                      >
+                        {t("selected")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isPending}
+                        onClick={() => handleSelect(project.code || project.id)}
+                        className="h-8 px-3 cursor-pointer text-xs"
+                      >
+                        {isSelectedProcessing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          t("select")
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden sm:block flex-1 min-h-0 overflow-auto rounded-lg border border-border [&>[data-slot=table-container]]:overflow-visible">
           <Table>
-            <TableHeader className="bg-muted/50">
+            <TableHeader className="bg-muted sticky top-0 z-10">
               <TableRow>
                 <TableHead className="w-[140px]">{t("colId")}</TableHead>
                 <TableHead>{t("colName")}</TableHead>
@@ -285,7 +369,7 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
         </div>
 
         {/* Pagination */}
-        <div className="flex items-center justify-center space-x-2 py-2">
+        <div className="flex items-center justify-center space-x-1.5 sm:space-x-2 pt-1 shrink-0">
           <Button
             variant="outline"
             className="h-8 w-8 p-0 cursor-pointer"

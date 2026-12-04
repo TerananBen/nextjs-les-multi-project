@@ -209,69 +209,92 @@ export function AlertsClient({ hiddenConfigAlerts }: Props) {
   return (
     <div className="flex flex-1 flex-col gap-2.5 w-full h-full">
       {/* Header Toolbar: Standard Compact Container */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 p-2 rounded-lg border bg-card text-card-foreground shadow-2xs">
-        {/* Left: Title + Quick Badges */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 mr-1">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-              <BellRing className="h-4 w-4" />
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-2 rounded-lg border bg-card text-card-foreground shadow-2xs">
+        {/* Left: Title (+ Mobile Save) & Quick Badges */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 mr-1">
+              <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
+                <BellRing className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </div>
+              <span className="font-semibold text-sm sm:text-base tracking-tight text-foreground truncate">
+                {t("title")}
+              </span>
             </div>
-            <span className="font-semibold text-sm sm:text-base tracking-tight text-foreground">
-              {t("title")}
-            </span>
+
+            <Button
+              size="sm"
+              disabled={isPending}
+              onClick={() => setShowConfirmation(true)}
+              className="sm:hidden cursor-pointer h-8 px-3 text-xs font-medium shadow-xs shrink-0"
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  {t("save")}...
+                </>
+              ) : (
+                <>
+                  <Save className="mr-1.5 h-3.5 w-3.5" />
+                  {t("save")}
+                </>
+              )}
+            </Button>
           </div>
 
-          {!hiddenTypes.includes("lineToken") && (
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {!hiddenTypes.includes("lineToken") && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "gap-1.5 py-0.5 px-2 sm:px-2.5 text-[11px] sm:text-xs font-medium bg-background shrink-0",
+                  lineToken.check_box === "1"
+                    ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    lineToken.check_box === "1" ? "bg-emerald-500" : "bg-muted-foreground/40"
+                  )}
+                />
+                LINE: {lineToken.check_box === "1" ? t("statusActive") : t("statusInactive")}
+              </Badge>
+            )}
+
+            {!hiddenTypes.includes("email") && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "gap-1.5 py-0.5 px-2 sm:px-2.5 text-[11px] sm:text-xs font-medium bg-background shrink-0",
+                  activeEmailCount > 0
+                    ? "border-blue-500/30 text-blue-600 dark:text-blue-400"
+                    : "text-muted-foreground"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    activeEmailCount > 0 ? "bg-blue-500" : "bg-muted-foreground/40"
+                  )}
+                />
+                Email: {activeEmailCount}/10
+              </Badge>
+            )}
+
             <Badge
               variant="outline"
-              className={cn(
-                "gap-1.5 py-0.5 px-2.5 text-xs font-medium bg-background shrink-0",
-                lineToken.check_box === "1"
-                  ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                  : "text-muted-foreground"
-              )}
+              className="gap-1.5 py-0.5 px-2 sm:px-2.5 text-[11px] sm:text-xs font-medium bg-background border-amber-500/30 text-amber-600 dark:text-amber-400 shrink-0"
             >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full shrink-0",
-                  lineToken.check_box === "1" ? "bg-emerald-500" : "bg-muted-foreground/40"
-                )}
-              />
-              LINE: {lineToken.check_box === "1" ? t("statusActive") : t("statusInactive")}
+              <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-500" />
+              Thresholds: {t("statusActive")}
             </Badge>
-          )}
-
-          {!hiddenTypes.includes("email") && (
-            <Badge
-              variant="outline"
-              className={cn(
-                "gap-1.5 py-0.5 px-2.5 text-xs font-medium bg-background shrink-0",
-                activeEmailCount > 0
-                  ? "border-blue-500/30 text-blue-600 dark:text-blue-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full shrink-0",
-                  activeEmailCount > 0 ? "bg-blue-500" : "bg-muted-foreground/40"
-                )}
-              />
-              Email: {activeEmailCount}/10
-            </Badge>
-          )}
-
-          <Badge
-            variant="outline"
-            className="gap-1.5 py-0.5 px-2.5 text-xs font-medium bg-background border-amber-500/30 text-amber-600 dark:text-amber-400 shrink-0"
-          >
-            <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-500" />
-            Thresholds: {t("statusActive")}
-          </Badge>
+          </div>
         </div>
 
-        {/* Right: Info notice & Save button */}
-        <div className="flex items-center justify-end gap-2.5 shrink-0">
+        {/* Right (Desktop): Info notice & Save button */}
+        <div className="hidden sm:flex items-center justify-end gap-2.5 shrink-0">
           <span className="hidden xl:flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
             {t("autoNotice")}
@@ -299,21 +322,29 @@ export function AlertsClient({ hiddenConfigAlerts }: Props) {
 
       {/* Main Tabs Navigation & Views */}
       <Tabs defaultValue="all" className="w-full flex-1 flex flex-col gap-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-          <TabsList className="h-8.5 p-0.5 bg-muted/60 self-start">
-            <TabsTrigger value="all" className="h-7.5 text-xs sm:text-sm px-3 cursor-pointer">
-              {t("tabs.all")}
-            </TabsTrigger>
-            <TabsTrigger value="channels" className="h-7.5 text-xs sm:text-sm px-3 cursor-pointer">
-              {t("tabs.channels")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="thresholds"
-              className="h-7.5 text-xs sm:text-sm px-3 cursor-pointer"
-            >
-              {t("tabs.thresholds")}
-            </TabsTrigger>
-          </TabsList>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 w-full max-w-full">
+          <div className="w-full sm:w-auto max-w-full overflow-x-auto">
+            <TabsList className="h-8.5 p-0.5 bg-muted/60 w-full sm:w-auto max-w-full">
+              <TabsTrigger
+                value="all"
+                className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-3 cursor-pointer min-w-0 flex-1 sm:flex-initial"
+              >
+                <span className="truncate">{t("tabs.all")}</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="channels"
+                className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-3 cursor-pointer min-w-0 flex-1 sm:flex-initial"
+              >
+                <span className="truncate">{t("tabs.channels")}</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="thresholds"
+                className="h-7.5 text-[11px] sm:text-sm px-2 sm:px-3 cursor-pointer min-w-0 flex-1 sm:flex-initial"
+              >
+                <span className="truncate">{t("tabs.thresholds")}</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
           <span className="text-xs text-muted-foreground hidden sm:inline">{t("subtitle")}</span>
         </div>
 

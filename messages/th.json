@@ -76,8 +76,13 @@
     "description": "เลือกโปรเจกต์ที่ต้องการเข้าถึงจากรายการที่ได้รับสิทธิ์",
     "colId": "รหัสโปรเจกต์",
     "colName": "ชื่อโปรเจกต์",
+    "colType": "ประเภทโปรเจกต์",
     "colStatus": "สถานะ",
     "colAction": "การดำเนินการ",
+    "projectTypes": {
+      "outdoor": "Outdoor",
+      "indoor": "Indoor"
+    },
     "active": "กำลังใช้งาน",
     "available": "พร้อมใช้งาน",
     "select": "เลือก",

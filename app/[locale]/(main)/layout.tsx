@@ -45,6 +45,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
           id: p.id,
           code: p.code || p.id,
           name: p.name || p.code || p.id,
+          projectType: p.projectType || ("outdoor" as const),
         }))
       : userProjectIds.map((id) => {
           const cleanId = id.toLowerCase()
@@ -54,6 +55,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
             id,
             code,
             name: conf?.name || id,
+            projectType: conf?.projectType || ("outdoor" as const),
           }
         })
 

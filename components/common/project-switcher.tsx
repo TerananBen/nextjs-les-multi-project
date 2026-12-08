@@ -34,11 +34,13 @@ import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { switchProject } from "@/app/actions/project"
 import { resolveProjectUuid } from "@/config/projects"
+import type { ProjectType } from "@/config/projects/types"
 
 export interface ProjectOption {
   id: string
   code?: string
   name: string
+  projectType?: ProjectType
 }
 
 interface ProjectSwitcherProps {
@@ -67,7 +69,8 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
       return (
         code.includes(term) ||
         p.id.toLowerCase().includes(term) ||
-        p.name.toLowerCase().includes(term)
+        p.name.toLowerCase().includes(term) ||
+        (p.projectType || "outdoor").toLowerCase().includes(term)
       )
     })
   }, [projects, searchTerm, getProjectCode])
@@ -160,7 +163,7 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
           <span className="sr-only">{t("buttonLabel")}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl max-h-[85dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-6 gap-3">
+      <DialogContent className="sm:max-w-3xl max-h-[85dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-6 gap-3">
         <DialogHeader className="shrink-0 text-left pr-8">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             {t("title")}
@@ -213,6 +216,7 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
           ) : (
             paginatedProjects.map((project) => {
               const isCurrent = isCurrentProject(project)
+              const projectType = project.projectType === "indoor" ? "indoor" : "outdoor"
               const isSelectedProcessing =
                 isPending && (selectedTarget === project.id || selectedTarget === project.code)
 
@@ -246,9 +250,22 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
                         </Badge>
                       )}
                     </div>
-                    <p className="text-sm font-medium text-foreground truncate" title={project.name}>
-                      {project.name}
-                    </p>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate" title={project.name}>
+                        {project.name}
+                      </p>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[11px] px-1.5 py-0 h-5 font-medium select-none shrink-0",
+                          projectType === "indoor"
+                            ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                            : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                        )}
+                      >
+                        {t(`projectTypes.${projectType}`)}
+                      </Badge>
+                    </div>
                   </div>
 
                   <div className="shrink-0">
@@ -290,6 +307,7 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
               <TableRow>
                 <TableHead className="w-[140px]">{t("colId")}</TableHead>
                 <TableHead>{t("colName")}</TableHead>
+                <TableHead className="w-[120px] text-center">{t("colType")}</TableHead>
                 <TableHead className="w-[110px] text-center">{t("colStatus")}</TableHead>
                 <TableHead className="w-[90px] text-right">{t("colAction")}</TableHead>
               </TableRow>
@@ -297,13 +315,14 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
             <TableBody>
               {paginatedProjects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="h-24 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={5} className="h-24 text-center text-sm text-muted-foreground">
                     {t("noProjectsFound")}
                   </TableCell>
                 </TableRow>
               ) : (
                 paginatedProjects.map((project) => {
                   const isCurrent = isCurrentProject(project)
+                  const projectType = project.projectType === "indoor" ? "indoor" : "outdoor"
                   const isSelectedProcessing =
                     isPending && (selectedTarget === project.id || selectedTarget === project.code)
 
@@ -316,6 +335,19 @@ export const ProjectSwitcher = ({ currentProjectId, projects }: ProjectSwitcherP
                         {getProjectCode(project)}
                       </TableCell>
                       <TableCell className="text-sm text-foreground">{project.name}</TableCell>
+                      <TableCell className="text-center">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-xs font-medium select-none",
+                            projectType === "indoor"
+                              ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                              : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                          )}
+                        >
+                          {t(`projectTypes.${projectType}`)}
+                        </Badge>
+                      </TableCell>
                       <TableCell className="text-center">
                         {isCurrent ? (
                           <Badge

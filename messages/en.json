@@ -76,8 +76,13 @@
     "description": "Select the project you want to access from your authorized list",
     "colId": "Project Code",
     "colName": "Project Name",
+    "colType": "Project Type",
     "colStatus": "Status",
     "colAction": "Action",
+    "projectTypes": {
+      "outdoor": "Outdoor",
+      "indoor": "Indoor"
+    },
     "active": "Active",
     "available": "Available",
     "select": "Select",

@@ -15,7 +15,7 @@ import { getLeafletIconUrl, getGoogleMapsIconHtml, MarkerColor, MarkerBadge } fr
 import { useTranslations, useLocale } from "next-intl"
 import { createRoot } from "react-dom/client"
 import { Button } from "@/components/ui/button"
-import { isValidGPS } from "@/components/cores/map/global/map-utils"
+import { isValidGPS } from "@/components/cores/outdoor/map/global/map-utils"
 
 const DefaultIcon = L.icon({
   iconUrl: "/images/marker-icon.png",

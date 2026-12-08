@@ -7,7 +7,7 @@ import {
   DEFAULT_PROJECT,
   resolveProjectUuid,
 } from "@/config/projects"
-import type { ProjectConfig, ColorPreset } from "@/config/projects"
+import type { ProjectConfig, ColorPreset, ProjectType } from "@/config/projects"
 import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
 import { fetchDbProjects, invalidateProjectsCache } from "@/lib/project"
 
@@ -41,6 +41,7 @@ export interface SaveProjectPayload {
   code?: string
   name: string
   domain: string
+  projectType?: ProjectType
   logo: string
   appIcon: string
   color: ColorPreset
@@ -69,6 +70,7 @@ export async function saveProject(
           ? payload.domain.split(".")[0]
           : "project"
   const domain = payload.domain?.trim() || `${code}.localhost`
+  const projectType: ProjectType = payload.projectType === "indoor" ? "indoor" : "outdoor"
   const logo = (payload.logo || "").trim()
   const appIcon = (payload.appIcon || "").trim()
   const color = payload.color || "blue"
@@ -84,6 +86,7 @@ export async function saveProject(
     code,
     name,
     domain: domain || `${code}.localhost`,
+    projectType,
     logo,
     appIcon,
     color,
@@ -97,6 +100,8 @@ export async function saveProject(
       code,
       name,
       domain: domain || `${code}.localhost`,
+      project_type: projectType,
+      projectType,
       logo,
       sidebar_logo: logo,
       sidebarLogo: logo,

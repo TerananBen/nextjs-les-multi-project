@@ -14,7 +14,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTable } from "./data-table"
 import { useMaintenanceColumns } from "./columns"
-import { DetailDialog } from "@/components/cores/maintenance/detail/detail-dialog"
+import { DetailDialog } from "@/components/cores/outdoor/maintenance/detail/detail-dialog"
 import {
   Search,
   AlertCircle,

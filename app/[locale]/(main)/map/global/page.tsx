@@ -1,6 +1,7 @@
-import MapGlobalClient from "@/components/cores/map/global/client"
-import { getDataLatLongSearchAction, getListDataGroupAction } from "@/app/actions/map-actions"
 import { getTranslations } from "next-intl/server"
+import { PageUnavailable } from "@/components/common/page-unavailable"
+import { ProjectComponent } from "@/lib/component-loader"
+import { getProjectConfig } from "@/lib/project"
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
@@ -10,33 +11,19 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   }
 }
 
-const mapMode = process.env.MAP_MODE || "offline"
-const mapOfflineUrl = process.env.MAP_OFFLINE_URL || ""
-const defaultLat = process.env.MAP_DEFAULT_LAT || "14.031733520666636"
-const defaultLng = process.env.MAP_DEFAULT_LNG || "100.34418227799854"
-const defaultZoom = process.env.MAP_DEFAULT_ZOOM || "14"
-const iconScale = process.env.MAP_ICON_SCALE || "1"
-const googleMapsApiKey = process.env.GOOGLE_MAPS_KEY || ""
-
 export default async function MapGlobalPage() {
-  const [initialGroups, initialDevices] = await Promise.all([
-    getListDataGroupAction(),
-    getDataLatLongSearchAction("group", ["ALL"], "all"),
-  ])
+  const project = await getProjectConfig()
 
   return (
-    <div className="flex flex-1 flex-col p-3 md:p-3 h-[calc(100vh-var(--header-height,3rem))] min-h-0 overflow-hidden">
-      <MapGlobalClient
-        googleMapsApiKey={googleMapsApiKey}
-        mapMode={mapMode as "offline" | "online"}
-        mapOfflineUrl={mapOfflineUrl}
-        defaultLat={defaultLat}
-        defaultLng={defaultLng}
-        defaultZoom={defaultZoom}
-        iconScale={iconScale}
-        initialGroups={initialGroups}
-        initialDevices={initialDevices}
-      />
-    </div>
+    <ProjectComponent
+      name="map/global"
+      projectType={project.projectType}
+      projectCode={project.code || project.id}
+      fallback={
+        <div className="flex flex-1 flex-col gap-4 p-4 md:gap-3 md:p-3">
+          <PageUnavailable />
+        </div>
+      }
+    />
   )
 }

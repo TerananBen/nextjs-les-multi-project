@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import type { ProjectConfig, ColorPreset } from "@/config/projects/types"
+import type { ProjectConfig, ColorPreset, ProjectType } from "@/config/projects/types"
 import {
   SaveProjectPayload,
   uploadProjectAsset,
@@ -49,6 +49,8 @@ const COLOR_OPTIONS: ColorPreset[] = [
   "charcoal",
 ]
 
+const PROJECT_TYPE_OPTIONS: ProjectType[] = ["outdoor", "indoor"]
+
 const createFormSchema = (t: (key: string) => string, isEdit: boolean) =>
   z.object({
     id: isEdit
@@ -62,6 +64,7 @@ const createFormSchema = (t: (key: string) => string, isEdit: boolean) =>
     domain: z
       .string({ error: t("form.domainRequired") })
       .refine((v) => v.trim().length > 0, { error: t("form.domainRequired") }),
+    projectType: z.enum(["outdoor", "indoor"], { error: t("form.selectProjectType") }),
     logo: z.string().optional(),
     appIcon: z.string().optional(),
     color: z
@@ -114,6 +117,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
       id: initialData?.code || initialData?.id || "",
       name: initialData?.name || "",
       domain: initialData?.domain || "",
+      projectType: initialData?.projectType === "indoor" ? "indoor" : "outdoor",
       logo: initialData?.logo || "",
       appIcon: initialData?.appIcon || "",
       color: (initialData?.color as ColorPreset) || "blue",
@@ -199,6 +203,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         id: initialData.code || initialData.id,
         name: initialData.name,
         domain: initialData.domain,
+        projectType: initialData.projectType === "indoor" ? "indoor" : "outdoor",
         logo: initialData.logo || "",
         appIcon: initialData.appIcon || "",
         color: initialData.color || "blue",
@@ -209,6 +214,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         id: "",
         name: "",
         domain: "",
+        projectType: "outdoor",
         logo: "",
         appIcon: "",
         color: "blue",
@@ -294,27 +300,29 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         className="flex flex-col flex-1 min-h-0 overflow-hidden"
       >
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3.5 max-h-[calc(85vh-130px)]">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs font-medium">
-                    {t("form.name")} <span className="text-destructive">*</span>
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      className="h-9 text-xs sm:text-sm shadow-2xs"
-                      placeholder={t("form.namePlaceholder")}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          {/* Row 1: Project Name (Full Width) */}
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-xs font-medium">
+                  {t("form.name")} <span className="text-destructive">*</span>
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    className="h-9 text-xs sm:text-sm shadow-2xs"
+                    placeholder={t("form.namePlaceholder")}
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
+          {/* Row 2: Domain & Project Type */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField
               control={form.control}
               name="domain"
@@ -330,6 +338,33 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
                       {...field}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="projectType"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-xs font-medium">
+                    {t("form.projectType")} <span className="text-destructive">*</span>
+                  </FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger className="w-full h-9 text-xs sm:text-sm cursor-pointer shadow-2xs">
+                        <SelectValue placeholder={t("form.selectProjectType")} />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {PROJECT_TYPE_OPTIONS.map((type) => (
+                        <SelectItem key={type} value={type} className="cursor-pointer text-xs">
+                          {t(`form.projectTypes.${type}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}

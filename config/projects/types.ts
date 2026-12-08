@@ -17,12 +17,15 @@ export type ColorPreset =
   | "charcoal"
   | "gray"
 
+export type ProjectType = "outdoor" | "indoor"
+
 export interface ProjectConfig {
   id: string
   uuid?: string
   code?: string
   name: string
   domain: string
+  projectType?: ProjectType
   logo: string
   appIcon: string
   color: ColorPreset
@@ -35,6 +38,7 @@ export interface DefineProjectInput {
   uuid?: string
   code?: string
   domain?: string
+  projectType?: ProjectType
   logo?: string
   appIcon?: string
   color?: ColorPreset

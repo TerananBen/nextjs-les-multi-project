@@ -128,6 +128,14 @@ export default function MapGlobalClient({
     [searchType, searchValue, executeSearch]
   )
 
+  const handleDeviceSensorChange = useCallback((imsi: string, enabled: boolean) => {
+    setDevices((prev) =>
+      prev.map((d) =>
+        d.imsi === imsi ? { ...d, using_sensor: enabled ? "true" : "false" } : d
+      )
+    )
+  }, [])
+
   const filteredDevices = useMemo(() => {
     if (!statusFilter || statusFilter === "all") return devices
     if (statusFilter === "normal") {
@@ -182,6 +190,7 @@ export default function MapGlobalClient({
           defaultZoom={defaultZoom}
           iconScale={iconScale}
           googleMapsApiKey={googleMapsApiKey}
+          onDeviceSensorChange={handleDeviceSensorChange}
         />
 
         {/* Floating Loading Indicator */}

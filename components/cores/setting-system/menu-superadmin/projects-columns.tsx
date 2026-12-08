@@ -90,6 +90,29 @@ export const getColumns = (
     },
   },
   {
+    accessorKey: "projectType",
+    size: 130,
+    header: () => <div className="text-center">{t("table.projectType")}</div>,
+    cell: ({ row }) => {
+      const projectType = row.original.projectType === "indoor" ? "indoor" : "outdoor"
+      return (
+        <div className="flex justify-center">
+          <Badge
+            variant="outline"
+            className={cn(
+              "text-xs font-medium",
+              projectType === "indoor"
+                ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+            )}
+          >
+            {t(`form.projectTypes.${projectType}`)}
+          </Badge>
+        </div>
+      )
+    },
+  },
+  {
     accessorKey: "color",
     size: 80,
     header: () => <div className="text-center">{t("table.color")}</div>,

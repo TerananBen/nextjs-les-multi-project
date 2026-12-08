@@ -1,4 +1,4 @@
-import type { ColorPreset, DefineProjectInput, ProjectConfig } from "./types"
+import type { ColorPreset, DefineProjectInput, ProjectConfig, ProjectType } from "./types"
 
 export interface ProjectTheme {
   primaryColor: string
@@ -227,12 +227,15 @@ export const defineProject = (input: DefineProjectInput): ProjectConfig => {
   const appIcon = input.appIcon || "/logo-le.svg"
   const color = input.color || "blue"
 
+  const projectType: ProjectType = input.projectType === "indoor" ? "indoor" : "outdoor"
+
   return {
     id,
     uuid: input.uuid,
     code,
     name: input.name,
     domain,
+    projectType,
     logo,
     appIcon,
     color,
@@ -265,6 +268,8 @@ export interface NestProjectRaw {
   code?: string
   name: string
   domain?: string
+  projectType?: string
+  project_type?: string
   logo?: string
   sidebar_logo?: string
   app_icon?: string
@@ -320,6 +325,8 @@ export const normalizeNestProject = (p: NestProjectRaw): ProjectConfig => {
   else if (isImage(p.sidebar_logo)) appIcon = p.sidebar_logo!
 
   const code = p.code || (p.domain ? p.domain.split(".")[0] : p.id)
+  const rawType = (p.projectType || p.project_type || "outdoor").trim().toLowerCase()
+  const projectType: ProjectType = rawType === "indoor" ? "indoor" : "outdoor"
 
   return {
     id: p.id,
@@ -327,6 +334,7 @@ export const normalizeNestProject = (p: NestProjectRaw): ProjectConfig => {
     code,
     name: p.name,
     domain: p.domain || `${p.id}.localhost`,
+    projectType,
     logo,
     appIcon,
     color,

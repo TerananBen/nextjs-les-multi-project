@@ -510,6 +510,7 @@
       "noGatewayId": "ไม่พบรหัสอุปกรณ์",
       "readError": "อ่านค่าพลังงานล้มเหลว",
       "reading": "กำลังอ่านค่า...",
+      "sensorStatus": "สถานะเซ็นเซอร์",
       "permissionDenied": "ไม่มีสิทธิ์ในการควบคุมอุปกรณ์"
     },
     "legend": {
@@ -1356,6 +1357,7 @@
     "permissionDenied": "ไม่มีสิทธิ์ในการดำเนินการนี้",
     "filter": {
       "allColors": "ทุกสีธีม",
+      "allProjectTypes": "ทุกประเภทโปรเจกต์",
       "allStatus": "ทุกสถานะ OTP",
       "enabled": "เปิดใช้งาน",
       "disabled": "ปิดใช้งาน",
@@ -1383,10 +1385,11 @@
     "totalProjects": "โปรเจกต์ทั้งหมด",
     "rowsPerPage": "แถวต่อหน้า",
     "table": {
-      "id": "รหัสโปรเจค",
-      "code": "รหัสโปรเจค",
-      "name": "ชื่อโปรเจค",
+      "id": "รหัสโปรเจกต์",
+      "code": "รหัสโปรเจกต์",
+      "name": "ชื่อโปรเจกต์",
       "domain": "Domain",
+      "projectType": "ประเภทโปรเจกต์",
       "color": "สีธีม",
       "loginOtp": "Email OTP",
       "enabled": "เปิดใช้งาน",
@@ -1409,13 +1412,19 @@
       "domainRequired": "กรุณากรอกโดเมน",
       "logoRequired": "กรุณาระบุโลโก้ Sidebar",
       "appIconRequired": "กรุณาระบุไอคอน Favicon",
-      "id": "รหัสโปรเจค (ID)",
+      "id": "รหัสโปรเจกต์",
       "idPlaceholder": "เช่น project_b",
       "idExists": "รหัสโปรเจกต์นี้มีอยู่ในระบบแล้ว",
-      "name": "ชื่อโปรเจค",
+      "name": "ชื่อโปรเจกต์",
       "namePlaceholder": "เช่น บริษัท ตัวอย่าง จำกัด",
       "domain": "Domain",
       "domainPlaceholder": "เช่น projectb.example.com",
+      "projectType": "ประเภทโปรเจกต์",
+      "selectProjectType": "เลือกประเภทโปรเจกต์",
+      "projectTypes": {
+        "outdoor": "Outdoor",
+        "indoor": "Indoor"
+      },
       "color": "สีธีม",
       "selectColor": "เลือกสีธีม",
       "enableLoginOtp": "เปิดใช้งาน Email OTP (เข้าสู่ระบบ)",

@@ -1,10 +1,7 @@
 import { getTranslations } from "next-intl/server"
-import { StreetLightClient } from "@/components/cores/setting-control/street-light/client"
-import { getDefaultGroupCodeAllProject } from "@/lib/project"
-import {
-  getListDataGroupAction,
-  searchStreetLightFromGroupAction,
-} from "@/app/actions/street-light"
+import { PageUnavailable } from "@/components/common/page-unavailable"
+import { ProjectComponent } from "@/lib/component-loader"
+import { getProjectConfig } from "@/lib/project"
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
@@ -15,19 +12,18 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export default async function Page() {
-  const [defaultGroupCode, initialGroups, initialDevices] = await Promise.all([
-    getDefaultGroupCodeAllProject(),
-    getListDataGroupAction(),
-    searchStreetLightFromGroupAction("ALL"),
-  ])
+  const project = await getProjectConfig()
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-4 md:gap-3 md:p-3 min-h-[calc(100vh-4rem)]">
-      <StreetLightClient
-        defaultGroupCode={defaultGroupCode}
-        initialGroups={initialGroups}
-        initialDevices={initialDevices}
-      />
-    </div>
+    <ProjectComponent
+      name="setting-control/street-light"
+      projectType={project.projectType}
+      projectCode={project.code || project.id}
+      fallback={
+        <div className="flex flex-1 flex-col gap-4 p-4 md:gap-3 md:p-3">
+          <PageUnavailable />
+        </div>
+      }
+    />
   )
 }

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Navigation } from "lucide-react"
 import { getLeafletIconUrl, getGoogleMapsIconHtml, MarkerColor, MarkerBadge } from "@/lib/map-icons"
 import { MaintenanceDetailRecord } from "@/app/actions/maintenance"
-import { isValidGPS } from "@/components/cores/map/global/map-utils"
+import { isValidGPS } from "@/components/cores/outdoor/map/global/map-utils"
 import {
   GoogleMap,
   useJsApiLoader,

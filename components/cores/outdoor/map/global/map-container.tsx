@@ -9,6 +9,8 @@ import {
   ImsiDetail,
   sendCommandMqttAction,
   readDataMqttAction,
+  setModeMqttAction,
+  type DeviceControlMode,
 } from "@/app/actions/map-actions"
 import {
   GoogleMap,
@@ -23,12 +25,14 @@ import {
   ChevronDown,
   ChevronUp,
   MapPin,
+  Radio,
 } from "lucide-react"
 import { getLeafletIconUrl, getGoogleMapsIconHtml, MarkerColor, MarkerBadge } from "@/lib/map-icons"
 import { useTranslations, useLocale } from "next-intl"
 import { createRoot } from "react-dom/client"
 import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { toast } from "sonner"
 import { usePermission } from "@/components/providers/permission-provider"
 import { isValidGPS } from "./map-utils"
@@ -53,6 +57,7 @@ interface MapProps {
   iconScale?: string
   devices: LatLongData[]
   googleMapsApiKey?: string
+  onDeviceSensorChange?: (imsi: string, enabled: boolean) => void
 }
 
 // Helpers
@@ -95,6 +100,17 @@ function getDeviceMode(device: LatLongData, t: (key: string) => string): string 
     return t("legend.manual")
   }
   return device.type_schedule || t("legend.auto")
+}
+
+const resolveAutoScheduleMode = (typeSchedule?: string): "light" | "time" => {
+  const raw = (typeSchedule || "").toLowerCase().trim()
+  if (raw.includes("time") || raw.includes("timer") || raw.includes("เวลา")) {
+    return "time"
+  }
+  if (raw.includes("light") || raw.includes("sensor") || raw.includes("แสง")) {
+    return "light"
+  }
+  return "light"
 }
 
 function formatServiceData(text: string, t: (key: string) => string): string {
@@ -159,17 +175,29 @@ interface DeviceDetailPopupProps {
   t: (key: string) => string
   onUpdatePosition?: () => void
   canControl: boolean
+  onDeviceSensorChange?: (imsi: string, enabled: boolean) => void
 }
 
-function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDetailPopupProps) {
+function DeviceDetailPopup({
+  device,
+  t,
+  onUpdatePosition,
+  canControl,
+  onDeviceSensorChange,
+}: DeviceDetailPopupProps) {
   const [detail, setDetail] = useState<ImsiDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [sending, setSending] = useState(false)
   const [reading, setReading] = useState(false)
+  const [togglingSensor, setTogglingSensor] = useState(false)
   const [dimValue, setDimValue] = useState<number>(() => {
     const initialPower = parseInt(device.last_power || "0", 10)
     return device.status === "1" || initialPower > 5 ? 100 : 0
+  })
+  const [sensorEnabled, setSensorEnabled] = useState<boolean>(() => {
+    const raw = (device.using_sensor || "").toLowerCase().trim()
+    return raw === "true" || raw === "1"
   })
 
   const fetchDetail = useCallback(async () => {
@@ -190,6 +218,10 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
           } else {
             setDimValue(100)
           }
+        }
+        if (res.using_sensor !== undefined) {
+          const rawSensor = res.using_sensor.toLowerCase().trim()
+          setSensorEnabled(rawSensor === "true" || rawSensor === "1")
         }
       } else {
         setError(true)
@@ -242,6 +274,36 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
       fetchDetail()
     } else {
       toast.error(res.message || t("control.readError"))
+    }
+  }
+
+  const handleToggleSensor = async (checked: boolean) => {
+    if (!canControl) {
+      toast.error(t("control.permissionDenied") || t("control.error"))
+      return
+    }
+    if (!device.imsi) {
+      toast.error(t("control.noGatewayId"))
+      return
+    }
+
+    const prevValue = sensorEnabled
+    const targetMode: DeviceControlMode = checked
+      ? resolveAutoScheduleMode(detail?.type_schedule || device.type_schedule)
+      : "manual"
+
+    setSensorEnabled(checked)
+    setTogglingSensor(true)
+    const res = await setModeMqttAction(device.imsi, targetMode)
+    setTogglingSensor(false)
+
+    if (res.success) {
+      onDeviceSensorChange?.(device.imsi, checked)
+      toast.success(t("control.success"))
+      fetchDetail()
+    } else {
+      setSensorEnabled(prevValue)
+      toast.error(res.message || t("control.error"))
     }
   }
 
@@ -395,7 +457,7 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
               if (canControl) handleReadPower()
               else toast.error(t("control.permissionDenied") || t("control.error"))
             }}
-            disabled={reading || sending || !canControl}
+            disabled={reading || sending || togglingSensor || !canControl}
           >
             {reading ? (
               <Loader2 className="w-3 h-3 animate-spin mr-1" />
@@ -428,7 +490,7 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
                 max={100}
                 step={1}
                 className={cn(canControl ? "cursor-pointer" : "cursor-not-allowed opacity-50")}
-                disabled={sending || reading || !canControl}
+                disabled={sending || reading || togglingSensor || !canControl}
               />
             </div>
             <Button
@@ -440,12 +502,41 @@ function DeviceDetailPopup({ device, t, onUpdatePosition, canControl }: DeviceDe
                   "bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-600 dark:hover:bg-emerald-700",
                 !canControl && "opacity-50 cursor-not-allowed"
               )}
-              disabled={sending || reading || !canControl}
+              disabled={sending || reading || togglingSensor || !canControl}
               onClick={handleApplyDim}
             >
               {sending && <Loader2 className="w-3 h-3 animate-spin mr-1 shrink-0" />}
               {dimValue === 0 ? t("control.off") : t("control.on")}
             </Button>
+          </div>
+        </div>
+
+        {/* Sensor Status Toggle */}
+        <div className="bg-muted/30 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg border border-border/60 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Radio className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-muted-foreground shrink-0" />
+            <label
+              htmlFor={`sensor-status-${device.SN || device.imsi}`}
+              className={cn(
+                "text-[11px] sm:text-xs font-medium text-foreground truncate",
+                canControl && !togglingSensor ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+              )}
+            >
+              {t("control.sensorStatus")}
+            </label>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {togglingSensor && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+            <Switch
+              id={`sensor-status-${device.SN || device.imsi}`}
+              checked={sensorEnabled}
+              disabled={!canControl || sending || reading || togglingSensor}
+              onCheckedChange={handleToggleSensor}
+              className={cn(
+                canControl && !togglingSensor ? "cursor-pointer" : "cursor-not-allowed opacity-40",
+                "data-[state=checked]:bg-emerald-600"
+              )}
+            />
           </div>
         </div>
       </div>
@@ -485,6 +576,7 @@ function GoogleMapComponent({
   defaultLng,
   defaultZoom,
   iconScale,
+  onDeviceSensorChange,
 }: {
   googleMapsApiKey?: string
   devices: LatLongData[]
@@ -492,6 +584,7 @@ function GoogleMapComponent({
   defaultLng?: string
   defaultZoom?: string
   iconScale?: string
+  onDeviceSensorChange?: (imsi: string, enabled: boolean) => void
 }) {
   const t = useTranslations("MapGlobal")
   const { getPermission } = usePermission()
@@ -524,6 +617,15 @@ function GoogleMapComponent({
   const [zoom, setZoom] = useState(initialZoom)
   const [selectedDevice, setSelectedDevice] = useState<LatLongData | null>(null)
   const [infoWindowKey, setInfoWindowKey] = useState(0)
+
+  const activeSelectedDevice = useMemo(() => {
+    if (!selectedDevice) return null
+    return (
+      devices.find((d) =>
+        selectedDevice.SN && d.SN ? d.SN === selectedDevice.SN : d.imsi === selectedDevice.imsi
+      ) || selectedDevice
+    )
+  }, [devices, selectedDevice])
 
   const onLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance)
@@ -596,13 +698,21 @@ function GoogleMapComponent({
           />
         )
       })}
-      {selectedDevice && (
+      {activeSelectedDevice && (
         <InfoWindow
-          key={`${selectedDevice.SN}-${infoWindowKey}`}
-          position={{ lat: parseFloat(selectedDevice.lat), lng: parseFloat(selectedDevice.lng) }}
+          key={`${activeSelectedDevice.SN || activeSelectedDevice.imsi}-${infoWindowKey}`}
+          position={{
+            lat: parseFloat(activeSelectedDevice.lat),
+            lng: parseFloat(activeSelectedDevice.lng),
+          }}
           onCloseClick={() => setSelectedDevice(null)}
         >
-          <DeviceDetailPopup device={selectedDevice} t={t} canControl={canControl} />
+          <DeviceDetailPopup
+            device={activeSelectedDevice}
+            t={t}
+            canControl={canControl}
+            onDeviceSensorChange={onDeviceSensorChange}
+          />
         </InfoWindow>
       )}
     </GoogleMap>
@@ -616,6 +726,7 @@ function LeafletMapComponent({
   defaultLng,
   defaultZoom,
   iconScale,
+  onDeviceSensorChange,
 }: {
   offlineUrl?: string
   devices: LatLongData[]
@@ -623,6 +734,7 @@ function LeafletMapComponent({
   defaultLng?: string
   defaultZoom?: string
   iconScale?: string
+  onDeviceSensorChange?: (imsi: string, enabled: boolean) => void
 }) {
   const t = useTranslations("MapGlobal")
   const { getPermission } = usePermission()
@@ -709,6 +821,7 @@ function LeafletMapComponent({
               device={device}
               t={t}
               canControl={canControl}
+              onDeviceSensorChange={onDeviceSensorChange}
               onUpdatePosition={() => {
                 marker.getPopup()?.update()
               }}
@@ -735,7 +848,7 @@ function LeafletMapComponent({
 
       markersRef.current.push({ marker, color: config.color, badge: config.badge })
     })
-  }, [devices, t, canControl])
+  }, [devices, t, canControl, onDeviceSensorChange])
 
   // Smoothly update existing marker icon sizes when zoom or iconScale changes without closing popups
   useEffect(() => {
@@ -756,6 +869,7 @@ export default function MapContainerComponent({
   defaultZoom,
   iconScale,
   googleMapsApiKey,
+  onDeviceSensorChange,
 }: MapProps) {
   if (mode === "online") {
     return (
@@ -767,6 +881,7 @@ export default function MapContainerComponent({
           defaultLng={defaultLng}
           defaultZoom={defaultZoom}
           iconScale={iconScale}
+          onDeviceSensorChange={onDeviceSensorChange}
         />
         <MapLegend />
       </div>
@@ -781,6 +896,7 @@ export default function MapContainerComponent({
         defaultLng={defaultLng}
         defaultZoom={defaultZoom}
         iconScale={iconScale}
+        onDeviceSensorChange={onDeviceSensorChange}
       />
       <MapLegend />
     </div>

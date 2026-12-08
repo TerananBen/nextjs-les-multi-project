@@ -27,28 +27,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
-import type { ProjectConfig, ColorPreset } from "@/config/projects/types"
+import type { ProjectConfig, ProjectType } from "@/config/projects/types"
 import { saveProject, deleteProject, SaveProjectPayload } from "@/app/actions/project-management"
 import { DataTable } from "./projects-data-table"
 import { getColumns } from "./projects-columns"
-import { COLOR_PRESET_BG_CLASSES } from "@/config/projects/helper"
 import { ProjectForm } from "./projects-form"
 import { usePermission } from "@/components/providers/permission-provider"
 import { cn } from "@/lib/utils"
 
-const COLOR_OPTIONS: ColorPreset[] = [
-  "blue",
-  "slate",
-  "emerald",
-  "indigo",
-  "red",
-  "rose",
-  "orange",
-  "green",
-  "cyan",
-  "navy",
-  "charcoal",
-]
+const PROJECT_TYPE_OPTIONS: ProjectType[] = ["outdoor", "indoor"]
 
 interface ProjectsTabProps {
   initialData: ProjectConfig[]
@@ -70,7 +57,7 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
 
   const [data, setData] = React.useState<ProjectConfig[]>(initialData)
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [colorFilter, setColorFilter] = React.useState<string>("ALL")
+  const [projectTypeFilter, setProjectTypeFilter] = React.useState<"ALL" | ProjectType>("ALL")
   const [otpFilter, setOtpFilter] = React.useState<string>("ALL")
 
   const [isEditOpen, setIsEditOpen] = React.useState(false)
@@ -92,13 +79,14 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
           (item.code && item.code.toLowerCase().includes(lower)) ||
           item.name.toLowerCase().includes(lower) ||
           item.domain.toLowerCase().includes(lower) ||
+          (item.projectType || "outdoor").toLowerCase().includes(lower) ||
           item.color.toLowerCase().includes(lower)
         if (!matches) return false
       }
 
-      if (colorFilter !== "ALL") {
-        const itemColor = item.color || "skyblue"
-        if (itemColor !== colorFilter) return false
+      if (projectTypeFilter !== "ALL") {
+        const itemType = item.projectType || "outdoor"
+        if (itemType !== projectTypeFilter) return false
       }
 
       if (otpFilter !== "ALL") {
@@ -109,7 +97,7 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
 
       return true
     })
-  }, [data, searchQuery, colorFilter, otpFilter])
+  }, [data, searchQuery, projectTypeFilter, otpFilter])
 
   const handleEdit = React.useCallback(
     (project: ProjectConfig) => {
@@ -166,6 +154,7 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
               (values.domain ? values.domain.split(".")[0] : targetId),
             name: values.name,
             domain: values.domain,
+            projectType: values.projectType || editingProject?.projectType || "outdoor",
             logo: values.logo,
             appIcon: values.appIcon,
             color: values.color,
@@ -243,8 +232,28 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 w-full">
           {/* Left: Filters & Search */}
           <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            {/* OTP Status & Theme Color Filters */}
+            {/* Project Type & OTP Status Filters */}
             <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+              {/* Project Type Filter */}
+              <Select
+                value={projectTypeFilter}
+                onValueChange={(value) => setProjectTypeFilter(value as "ALL" | ProjectType)}
+              >
+                <SelectTrigger className="h-9 w-full sm:w-[170px] bg-background cursor-pointer text-xs min-w-0">
+                  <SelectValue placeholder={t("filter.allProjectTypes")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL" className="cursor-pointer text-xs">
+                    {t("filter.allProjectTypes")}
+                  </SelectItem>
+                  {PROJECT_TYPE_OPTIONS.map((type) => (
+                    <SelectItem key={type} value={type} className="cursor-pointer text-xs">
+                      {t(`form.projectTypes.${type}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
               {/* 2FA Email OTP Status Filter */}
               <Select value={otpFilter} onValueChange={setOtpFilter}>
                 <SelectTrigger className="h-9 w-full sm:w-[170px] bg-background cursor-pointer text-xs min-w-0">
@@ -260,31 +269,6 @@ export function ProjectsTab({ initialData }: ProjectsTabProps) {
                   <SelectItem value="DISABLED" className="cursor-pointer text-xs">
                     {t("filter.disabled")}
                   </SelectItem>
-                </SelectContent>
-              </Select>
-
-              {/* Theme Color Filter */}
-              <Select value={colorFilter} onValueChange={setColorFilter}>
-                <SelectTrigger className="h-9 w-full sm:w-[150px] bg-background cursor-pointer text-xs min-w-0">
-                  <SelectValue placeholder={t("filter.allColors")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL" className="cursor-pointer text-xs">
-                    {t("filter.allColors")}
-                  </SelectItem>
-                  {COLOR_OPTIONS.map((color) => (
-                    <SelectItem key={color} value={color} className="cursor-pointer text-xs">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={cn(
-                            "h-3 w-3 rounded-full border border-border shrink-0",
-                            COLOR_PRESET_BG_CLASSES[color]
-                          )}
-                        />
-                        <span>{t(`colors.${color}`)}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
                 </SelectContent>
               </Select>
             </div>

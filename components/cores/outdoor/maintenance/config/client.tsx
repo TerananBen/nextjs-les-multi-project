@@ -82,7 +82,7 @@ const MaintenanceMapComponent = dynamic(() => import("./maintenance-map"), {
 import { SelectedTable } from "./selected-table"
 import { useMaintenanceColumns } from "./columns"
 import { DataTable } from "./data-table"
-import { DetailDialog } from "@/components/cores/maintenance/detail/detail-dialog"
+import { DetailDialog } from "@/components/cores/outdoor/maintenance/detail/detail-dialog"
 
 export interface SelectedDevice extends LatLongData {
   reason: string

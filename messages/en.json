@@ -510,6 +510,7 @@
       "noGatewayId": "No Gateway ID found",
       "readError": "Read Power Failed",
       "reading": "Reading...",
+      "sensorStatus": "Sensor Status",
       "permissionDenied": "Permission denied"
     },
     "legend": {
@@ -1352,6 +1353,7 @@
     "permissionDenied": "Permission denied",
     "filter": {
       "allColors": "All Theme Colors",
+      "allProjectTypes": "All Project Types",
       "allStatus": "All OTP Statuses",
       "enabled": "Enabled",
       "disabled": "Disabled",
@@ -1383,6 +1385,7 @@
       "code": "Project Code",
       "name": "Project Name",
       "domain": "Domain",
+      "projectType": "Project Type",
       "color": "Theme Color",
       "loginOtp": "Email OTP",
       "enabled": "Enabled",
@@ -1412,6 +1415,12 @@
       "namePlaceholder": "e.g. Sample Company Ltd.",
       "domain": "Domain",
       "domainPlaceholder": "e.g. projectb.example.com",
+      "projectType": "Project Type",
+      "selectProjectType": "Select project type",
+      "projectTypes": {
+        "outdoor": "Outdoor",
+        "indoor": "Indoor"
+      },
       "color": "Theme Color",
       "selectColor": "Select theme color",
       "enableLoginOtp": "Enable Email OTP (Login)",

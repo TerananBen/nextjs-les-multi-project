@@ -1,7 +1,7 @@
 "use server"
 
 import { getActiveProjectCode } from "@/lib/project"
-import { fetchLesApi } from "@/lib/les-api"
+import { fetchLesApi, fetchLesApiDetailed } from "@/lib/les-api"
 import { getMapApiVersion } from "@/app/actions/api-settings"
 
 export interface GetListDataGroupResponse {
@@ -216,6 +216,8 @@ export interface ImsiDetail {
   number_gov: string
   street_light_name: string
   gateway_id: string
+  type_schedule?: string
+  using_sensor?: string
 }
 
 export interface GetDataDetailIMSIResponse {
@@ -257,6 +259,16 @@ export async function getDataDetailIMSIAction(imsi: string): Promise<ImsiDetail 
           detail.streetLightName ?? detail.street_light_name ?? detail.StreetLightName ?? ""
         ),
         gateway_id: String(detail.gatewayId ?? detail.gateway_id ?? detail.GatewayId ?? ""),
+        type_schedule:
+          detail.typeSchedule ?? detail.type_schedule ?? detail.TypeSchedule
+            ? String(detail.typeSchedule ?? detail.type_schedule ?? detail.TypeSchedule)
+            : undefined,
+        using_sensor:
+          detail.usingSensor !== undefined ||
+          detail.using_sensor !== undefined ||
+          detail.UsingSensor !== undefined
+            ? String(detail.usingSensor ?? detail.using_sensor ?? detail.UsingSensor)
+            : undefined,
       }
     }
     return null
@@ -353,5 +365,58 @@ export async function readDataMqttAction(
   } catch (error) {
     console.error("Error reading MQTT data:", error)
     return { success: false, message: "Network Error" }
+  }
+}
+
+export type DeviceControlMode = "manual" | "light" | "time"
+
+export async function setModeMqttAction(
+  imsi: string,
+  mode: DeviceControlMode
+): Promise<{ success: boolean; status?: number; message?: string }> {
+  const waitTime = process.env.WAIT_TIME || "30"
+  const timeoutMs = (Number(waitTime) + 5) * 1000
+
+  try {
+    const version = await getMapApiVersion()
+
+    const body = {
+      imsi,
+      mode,
+      wait_time: waitTime,
+    }
+
+    const res = await fetchLesApiDetailed<{
+      result?: boolean
+      success?: boolean
+      dataReturn?: boolean | string
+      message?: string
+    }>(`/api/v${version}/streetlights/commands/set-mode`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      timeoutMs,
+    })
+
+    if (!res.ok) {
+      return {
+        success: false,
+        status: res.status,
+      }
+    }
+
+    const data = res.data
+    const isSuccess = data?.dataReturn === true || data?.dataReturn === "true"
+    if (isSuccess) {
+      return { success: true, status: res.status }
+    }
+
+    return {
+      success: false,
+      status: res.status,
+      message: data?.message,
+    }
+  } catch (error) {
+    console.error("Error setting device mode:", error)
+    return { success: false }
   }
 }

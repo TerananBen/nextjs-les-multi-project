@@ -1191,10 +1191,12 @@
       "timeRequired": "Time is required",
       "dimRequired": "Dim is required",
       "duplicateTime": "Duplicate time",
+      "duplicateTimeDim": "Duplicate time and brightness",
       "required": "Required",
       "numericOnly": "Numeric only",
       "luxRange": "1-4000 Lux",
-      "dimRange": "1-100%"
+      "dimRange": "1-100%",
+      "closeDimRange": "0-100%"
     },
     "noData": "No result.",
     "deleteDialog": {

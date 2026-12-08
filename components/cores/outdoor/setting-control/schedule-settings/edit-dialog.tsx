@@ -38,6 +38,8 @@ import { Loader2 } from "lucide-react"
 import { usePermission } from "@/components/providers/permission-provider"
 import { cn } from "@/lib/utils"
 
+const MAX_TIME_SLOTS = 12
+
 const getCurrentTimeHHmm = (): string => {
   const now = new Date()
   const hours = String(now.getHours()).padStart(2, "0")
@@ -120,7 +122,7 @@ export function EditScheduleDialog({
             }
 
             // 3. Max 12 time slots
-            if (data.listScenes.length > 12) {
+            if (data.listScenes.length > MAX_TIME_SLOTS) {
               ctx.addIssue({
                 code: "custom",
                 message: tValidation("maxTimeSlots"),
@@ -128,35 +130,55 @@ export function EditScheduleDialog({
               })
             }
 
-            // 4. Time and Dim must not be empty, and Times must be unique
-            const times = new Set<string>()
+            // 4. Time and Dim must not be empty, Dim must be 0-100, and (Time + Dim) pair must be unique
+            const seenPairs = new Set<string>()
             data.listScenes.forEach((scene, index) => {
-              // Check non-empty
-              if (!scene.time) {
+              const trimmedTime = (scene.time ?? "").trim()
+              const trimmedDim = (scene.dim ?? "").trim()
+
+              if (!trimmedTime) {
                 ctx.addIssue({
                   code: "custom",
                   message: tValidation("timeRequired"),
                   path: ["listScenes", index, "time"],
                 })
               }
-              if (!scene.dim) {
+              if (!trimmedDim) {
                 ctx.addIssue({
                   code: "custom",
                   message: tValidation("dimRequired"),
                   path: ["listScenes", index, "dim"],
                 })
+              } else if (!/^\d+$/.test(trimmedDim)) {
+                ctx.addIssue({
+                  code: "custom",
+                  message: tValidation("numericOnly"),
+                  path: ["listScenes", index, "dim"],
+                })
+              } else if (Number(trimmedDim) < 0 || Number(trimmedDim) > 100) {
+                ctx.addIssue({
+                  code: "custom",
+                  message: tValidation("closeDimRange"),
+                  path: ["listScenes", index, "dim"],
+                })
               }
 
-              // Check uniqueness
-              if (scene.time) {
-                if (times.has(scene.time)) {
+              // Check uniqueness of (time + brightness) pair
+              if (trimmedTime && trimmedDim && /^\d+$/.test(trimmedDim)) {
+                const pairKey = `${trimmedTime}|${Number(trimmedDim)}`
+                if (seenPairs.has(pairKey)) {
                   ctx.addIssue({
                     code: "custom",
-                    message: tValidation("duplicateTime"),
-                    path: ["listScenes", index, "time"], // Mark the duplicate
+                    message: tValidation("duplicateTimeDim"),
+                    path: ["listScenes", index, "time"],
+                  })
+                  ctx.addIssue({
+                    code: "custom",
+                    message: tValidation("duplicateTimeDim"),
+                    path: ["listScenes", index, "dim"],
                   })
                 } else {
-                  times.add(scene.time)
+                  seenPairs.add(pairKey)
                 }
               }
             })
@@ -229,23 +251,24 @@ export function EditScheduleDialog({
               })
             }
 
-            // Close Time (Dim)
-            if (!light.close_time) {
+            // Close Time (Dim) - allows 0% to 100%
+            const closeDim = (light.close_time ?? "").trim()
+            if (!closeDim) {
               ctx.addIssue({
                 code: "custom",
                 message: tValidation("required"),
                 path: ["listScenes", 0, "close_time"],
               })
-            } else if (!/^\d+$/.test(light.close_time)) {
+            } else if (!/^\d+$/.test(closeDim)) {
               ctx.addIssue({
                 code: "custom",
                 message: tValidation("numericOnly"),
                 path: ["listScenes", 0, "close_time"],
               })
-            } else if (Number(light.close_time) < 1 || Number(light.close_time) > 100) {
+            } else if (Number(closeDim) < 0 || Number(closeDim) > 100) {
               ctx.addIssue({
                 code: "custom",
-                message: tValidation("dimRange"),
+                message: tValidation("closeDimRange"),
                 path: ["listScenes", 0, "close_time"],
               })
             }
@@ -592,12 +615,27 @@ export function EditScheduleDialog({
             {typeSchedule === "time" && (
               <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-foreground">{t("workTimeHeader")}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">{t("workTimeHeader")}</h3>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      ({sceneFields.length}/{MAX_TIME_SLOTS})
+                    </span>
+                  </div>
                   <Button
                     type="button"
                     variant="outline"
-                    className="cursor-pointer border-indigo-200 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300"
-                    onClick={() =>
+                    disabled={sceneFields.length >= MAX_TIME_SLOTS}
+                    className={cn(
+                      "border-indigo-200 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300",
+                      sceneFields.length >= MAX_TIME_SLOTS
+                        ? "cursor-not-allowed opacity-50"
+                        : "cursor-pointer"
+                    )}
+                    onClick={() => {
+                      if (sceneFields.length >= MAX_TIME_SLOTS) {
+                        toast.error(tValidation("maxTimeSlots"))
+                        return
+                      }
                       appendScene({
                         time: getCurrentTimeHHmm(),
                         dim: "100",
@@ -606,7 +644,7 @@ export function EditScheduleDialog({
                         close_volt: null,
                         close_time: null,
                       })
-                    }
+                    }}
                   >
                     <Plus className="w-4 h-4 mr-2" />
                     {t("addWork")}
@@ -749,6 +787,8 @@ export function EditScheduleDialog({
                           <Input
                             {...form.register(`listScenes.0.open_time`)}
                             type="number"
+                            min={1}
+                            max={100}
                             className={`pr-10 border-amber-200 focus:border-amber-500 dark:bg-amber-950/30 ${form.formState.errors.listScenes?.[0]?.open_time ? "border-destructive" : ""}`}
                           />
                           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-amber-400">
@@ -799,6 +839,8 @@ export function EditScheduleDialog({
                           <Input
                             {...form.register(`listScenes.0.close_time`)}
                             type="number"
+                            min={0}
+                            max={100}
                             className={`pr-10 ${form.formState.errors.listScenes?.[0]?.close_time ? "border-destructive" : ""}`}
                           />
                           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-gray-400">
@@ -845,8 +887,16 @@ export function EditScheduleDialog({
             type="button"
             onClick={handleSubmit(
               (data) => onSubmit(data, versionLightSensor),
-              () => {
-                toast.error(t("validateError"))
+              (errors) => {
+                const sceneErrors = Array.isArray(errors.listScenes) ? errors.listScenes : []
+                const duplicateErr = sceneErrors.find(
+                  (item) => item?.time?.message === tValidation("duplicateTimeDim")
+                )
+                if (duplicateErr?.time?.message) {
+                  toast.error(duplicateErr.time.message)
+                } else {
+                  toast.error(t("validateError"))
+                }
               }
             )}
             disabled={isSaving || !canManage}

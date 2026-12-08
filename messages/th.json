@@ -1195,10 +1195,12 @@
       "timeRequired": "กรุณาระบุเวลา",
       "dimRequired": "กรุณาระบุความสว่าง",
       "duplicateTime": "เวลาซ้ำกัน",
+      "duplicateTimeDim": "เวลาทำงานและความสว่างซ้ำกัน",
       "required": "จำเป็น",
       "numericOnly": "ตัวเลขเท่านั้น",
       "luxRange": "1-4000 Lux",
-      "dimRange": "1-100%"
+      "dimRange": "1-100%",
+      "closeDimRange": "0-100%"
     },
     "noData": "ไม่พบข้อมูล",
     "deleteDialog": {

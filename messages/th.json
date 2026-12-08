@@ -487,6 +487,10 @@
       "lastStatus": "สถานะล่าสุด :",
       "govName": "ครุภัณฑ์ :",
       "mode": "โหมด :",
+      "modeTypes": {
+        "time": "ทำงานตามเวลา",
+        "light": "ตามแสงแวดล้อม"
+      },
       "failedToLoadDetailedData": "ไม่สามารถโหลดข้อมูลรายละเอียดได้",
       "retry": "ลองอีกครั้ง",
       "navigate": "นำทาง"

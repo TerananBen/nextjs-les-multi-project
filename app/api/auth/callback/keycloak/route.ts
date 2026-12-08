@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
   let targetLocale = defaultLocale
   let returnUrl = `/${targetLocale}/dashboard/group`
   let resolvedClientId: string | undefined
+  let pkceRetry = false
 
   if (state) {
     try {
@@ -49,6 +50,9 @@ export async function GET(request: NextRequest) {
         }
         if (parsedState.clientId) {
           resolvedClientId = parsedState.clientId
+        }
+        if (parsedState.pkceRetry === true) {
+          pkceRetry = true
         }
       } else if (state.startsWith("/")) {
         returnUrl = state
@@ -74,11 +78,21 @@ export async function GET(request: NextRequest) {
     returnUrl = `/${targetLocale}${returnUrl}`
   }
 
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "")
+    .split(",")[0]
+    .trim()
+  const isLocal = host.includes("localhost") || host.includes("127.0.0.1")
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim()
+  const usingHttps =
+    !isLocal &&
+    (process.env.USING_HTTPS === "true" ||
+      forwardedProto === "https" ||
+      request.nextUrl.protocol === "https:")
+  const publicProto = forwardedProto || (usingHttps ? "https" : "http")
+  const publicOrigin = host ? `${publicProto}://${host}` : request.nextUrl.origin
+
   // Fallback clientId from subdomain
   if (!resolvedClientId) {
-    const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "")
-      .split(",")[0]
-      .trim()
     const hostWithoutPort = host.split(":")[0].toLowerCase()
     if (!isIpAddress(hostWithoutPort)) {
       const sub = hostWithoutPort.split(".")[0]
@@ -95,7 +109,7 @@ export async function GET(request: NextRequest) {
   // Handle Keycloak error responses (e.g. user cancelled)
   if (error || !code) {
     console.warn(`[Keycloak Callback] Auth error or missing code: ${error} - ${errorDesc}`)
-    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, request.url)
+    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, publicOrigin)
     if (error) errorRedirect.searchParams.set("error", error)
     return NextResponse.redirect(errorRedirect)
   }
@@ -111,18 +125,21 @@ export async function GET(request: NextRequest) {
 
   if (!authResult.success || !authResult.tokenData?.access_token) {
     console.error(`[Keycloak Callback] Token exchange failed: ${authResult.message}`)
-    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, request.url)
+    // If PKCE verifier expired while the user remained on Keycloak login screen,
+    // perform at most one silent SSO round-trip to re-issue a fresh PKCE pair.
+    if (!codeVerifier && !pkceRetry) {
+      const retryLoginUrl = new URL("/api/auth/login", publicOrigin)
+      retryLoginUrl.searchParams.set("locale", targetLocale)
+      retryLoginUrl.searchParams.set("returnUrl", returnUrl)
+      retryLoginUrl.searchParams.set("pkceRetry", "1")
+      return NextResponse.redirect(retryLoginUrl)
+    }
+    const errorRedirect = new URL(`/${targetLocale}/unauthorized`, publicOrigin)
     errorRedirect.searchParams.set("error", "token_exchange_failed")
     return NextResponse.redirect(errorRedirect)
   }
 
   const { tokenData, payload } = authResult
-  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "")
-    .split(",")[0]
-    .trim()
-  const isLocal = host.includes("localhost") || host.includes("127.0.0.1")
-  const usingHttps =
-    !isLocal && (process.env.USING_HTTPS === "true" || request.nextUrl.protocol === "https:")
 
   // Extract client or realm role and cache in menuRole cookie
   const roles = extractRolesFromPayload(payload, resolvedClientId)

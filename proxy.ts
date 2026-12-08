@@ -359,7 +359,7 @@ export default async function proxy(request: NextRequest) {
           secure: isSecure,
           sameSite: "lax",
           path: "/",
-          maxAge: 300,
+          maxAge: 3600,
         })
         response.cookies.delete("jwt")
         response.cookies.delete("refresh_token")

@@ -95,11 +95,26 @@ function getMarkerConfig(
   }
 }
 
-function getDeviceMode(device: LatLongData, t: (key: string) => string): string {
+function getDeviceMode(
+  device: LatLongData,
+  t: (key: string) => string,
+  overrideTypeSchedule?: string
+): string {
   if (device.using_sensor && device.using_sensor.toLowerCase() === "false") {
     return t("legend.manual")
   }
-  return device.type_schedule || t("legend.auto")
+  const effectiveSchedule = overrideTypeSchedule || device.type_schedule || ""
+  const rawType = effectiveSchedule.toLowerCase().trim()
+  if (rawType === "manual" || rawType.includes("manual")) {
+    return t("legend.manual")
+  }
+  if (rawType.includes("light") || rawType.includes("sensor") || rawType.includes("แสง")) {
+    return t("popup.modeTypes.light")
+  }
+  if (rawType.includes("time") || rawType.includes("timer") || rawType.includes("เวลา")) {
+    return t("popup.modeTypes.time")
+  }
+  return effectiveSchedule || t("legend.auto")
 }
 
 const resolveAutoScheduleMode = (typeSchedule?: string): "light" | "time" => {
@@ -356,7 +371,7 @@ function DeviceDetailPopup({
 
   const commandText = formatServiceData(detail.last_command, t)
   const statusText = formatServiceData(detail.last_status, t)
-  const modeText = getDeviceMode(device, t)
+  const modeText = getDeviceMode(device, t, detail.type_schedule)
   const isManual = modeText === t("legend.manual")
   const config = getMarkerConfig(device, t)
 
@@ -412,6 +427,7 @@ function DeviceDetailPopup({
                 ? "text-amber-600 dark:text-amber-400"
                 : "text-emerald-600 dark:text-emerald-400"
             )}
+            title={modeText}
           >
             {modeText}
           </span>

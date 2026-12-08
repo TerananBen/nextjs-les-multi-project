@@ -487,6 +487,10 @@
       "lastStatus": "Last Status:",
       "govName": "Gov Name:",
       "mode": "Mode:",
+      "modeTypes": {
+        "time": "Time Schedule",
+        "light": "Light Control"
+      },
       "failedToLoadDetailedData": "Failed to load detailed data.",
       "retry": "Retry",
       "navigate": "Directions"

@@ -59,10 +59,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(forwardUrl)
   }
 
+  const pkceRetry = searchParams.get("pkceRetry") === "1"
   const state = JSON.stringify({
     locale,
     returnUrl,
     clientId: projectClientId || undefined,
+    ...(pkceRetry ? { pkceRetry: true } : {}),
   })
 
   const { codeVerifier, codeChallenge } = generatePkcePair()
@@ -89,7 +91,7 @@ export async function GET(request: NextRequest) {
     secure: isSecure,
     sameSite: "lax",
     path: "/",
-    maxAge: 300,
+    maxAge: 3600,
   })
   // Clear any existing session tokens so a fresh login is forced
   response.cookies.delete("jwt")

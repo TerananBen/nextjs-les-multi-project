@@ -5,8 +5,9 @@ import * as React from "react"
 import { Search, Plus, X, Calendar as CalendarIcon, ShieldAlert } from "lucide-react"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { format } from "date-fns"
+import { th, enUS } from "date-fns/locale"
 import { usePermission } from "@/components/providers/permission-provider"
 
 import { Button } from "@/components/ui/button"
@@ -55,6 +56,8 @@ interface PersonalClientProps {
   projects: ProjectConfig[]
   isSuperAdmin?: boolean
   currentProjectId?: string
+  currentUserId?: string
+  currentUsername?: string
 }
 
 export function PersonalClient({
@@ -65,8 +68,11 @@ export function PersonalClient({
   projects,
   isSuperAdmin = false,
   currentProjectId,
+  currentUserId,
+  currentUsername,
 }: PersonalClientProps) {
   const router = useRouter()
+  const locale = useLocale()
   const t = useTranslations("Personal")
   const { getPermission, permissions } = usePermission()
 
@@ -137,6 +143,37 @@ export function PersonalClient({
     setData(initialData)
   }, [initialData])
 
+  const isProtectedUser = React.useCallback(
+    (user: PersonalItem): boolean => {
+      const roleLower = (user.roleName || "").toLowerCase()
+      const isSuperAdminUser =
+        roleLower.includes("superadmin") ||
+        roleLower.includes("super_admin") ||
+        roleLower.includes("super-admin")
+      const normalizedCurrentUsername = currentUsername?.trim().toLowerCase()
+      const isSelf =
+        (Boolean(currentUserId) && user.personal_id === currentUserId) ||
+        (Boolean(normalizedCurrentUsername) &&
+          user.personal_username.trim().toLowerCase() === normalizedCurrentUsername)
+      return isSuperAdminUser || isSelf
+    },
+    [currentUserId, currentUsername]
+  )
+
+  const formProjects = React.useMemo(() => {
+    if (isSuperAdmin) return projects
+    if (!currentProjectId) return projects
+    const normalized = currentProjectId.trim().toLowerCase()
+    const matched = projects.filter(
+      (p) =>
+        p.id.toLowerCase() === normalized ||
+        p.uuid?.toLowerCase() === normalized ||
+        p.code?.toLowerCase() === normalized ||
+        p.code?.replace(/_/g, "-").toLowerCase() === normalized.replace(/_/g, "-")
+    )
+    return matched.length > 0 ? matched : projects
+  }, [isSuperAdmin, currentProjectId, projects])
+
   // Convert client roles to a flat list for select (scoped to selected project when applicable)
   const flattenedRoles = React.useMemo(() => {
     const targetProjectKey = isSuperAdmin ? projectFilter : currentProjectId || "ALL"
@@ -145,18 +182,47 @@ export function PersonalClient({
         ? rolesByProject[targetProjectKey] || rolesByProject[targetProjectKey.toLowerCase()]
         : undefined
 
-    const sourceList =
-      scopedProjectRoles && scopedProjectRoles.length > 0
-        ? scopedProjectRoles.map((r) => ({ id: String(r.id), name: String(r.name) }))
-        : roles.map((roleObj) => {
-            if ("id" in roleObj && "name" in roleObj) {
-              const item = roleObj as unknown as { id: string; name: string }
-              return { id: String(item.id), name: String(item.name) }
-            }
-            const id = Object.keys(roleObj)[0]
-            const name = roleObj[id]
-            return { id, name }
-          })
+    let sourceList: { id: string; name: string }[] = []
+
+    if (scopedProjectRoles && scopedProjectRoles.length > 0) {
+      sourceList = scopedProjectRoles.map((r) => ({ id: String(r.id), name: String(r.name) }))
+    } else if (isSuperAdmin && targetProjectKey === "ALL") {
+      const seenNames = new Set<string>()
+      const combined: { id: string; name: string }[] = []
+      const allProjectRoles = Object.values(rolesByProject).flat()
+      for (const r of allProjectRoles) {
+        const cleanName = String(r.name || "").trim()
+        const key = cleanName.toLowerCase()
+        if (!cleanName || seenNames.has(key)) continue
+        seenNames.add(key)
+        combined.push({ id: `NAME:${key}`, name: cleanName })
+      }
+      for (const roleObj of roles) {
+        let name = ""
+        if ("id" in roleObj && "name" in roleObj) {
+          const item = roleObj as unknown as { id: string; name: string }
+          name = String(item.name || "").trim()
+        } else {
+          const id = Object.keys(roleObj)[0]
+          name = String(roleObj[id] || "").trim()
+        }
+        const key = name.toLowerCase()
+        if (!name || seenNames.has(key)) continue
+        seenNames.add(key)
+        combined.push({ id: `NAME:${key}`, name })
+      }
+      sourceList = combined
+    } else {
+      sourceList = roles.map((roleObj) => {
+        if ("id" in roleObj && "name" in roleObj) {
+          const item = roleObj as unknown as { id: string; name: string }
+          return { id: String(item.id), name: String(item.name) }
+        }
+        const id = Object.keys(roleObj)[0]
+        const name = roleObj[id]
+        return { id, name }
+      })
+    }
 
     if (!isSuperAdmin) {
       return sourceList.filter((r) => !r.name.toLowerCase().includes("superadmin"))
@@ -228,12 +294,25 @@ export function PersonalClient({
       }
 
       if (roleFilter !== "ALL") {
-        const itemRoleId = item.roles_id ? String(item.roles_id) : ""
-        const matchesProjectRole =
-          Array.isArray(item.project_roles) &&
-          item.project_roles.some((pr) => String(pr.role_id) === roleFilter)
-        if (itemRoleId !== roleFilter && !matchesProjectRole) {
-          return false
+        if (roleFilter.startsWith("NAME:")) {
+          const targetRoleName = roleFilter.slice(5)
+          const itemRoleName = (item.roleName || "").trim().toLowerCase()
+          const matchesProjectRoleName =
+            Array.isArray(item.project_roles) &&
+            item.project_roles.some(
+              (pr) => (pr.role_name || "").trim().toLowerCase() === targetRoleName
+            )
+          if (itemRoleName !== targetRoleName && !matchesProjectRoleName) {
+            return false
+          }
+        } else {
+          const itemRoleId = item.roles_id ? String(item.roles_id) : ""
+          const matchesProjectRole =
+            Array.isArray(item.project_roles) &&
+            item.project_roles.some((pr) => String(pr.role_id) === roleFilter)
+          if (itemRoleId !== roleFilter && !matchesProjectRole) {
+            return false
+          }
         }
       }
 
@@ -321,10 +400,14 @@ export function PersonalClient({
         toast.error(t("permissionDenied"))
         return
       }
+      if (isProtectedUser(personal)) {
+        toast.error(t("messages.cannotDisableSelfOrSuperAdmin"))
+        return
+      }
       setDeletingPersonal(personal)
       setIsDeleteOpen(true)
     },
-    [isWritable, t]
+    [isWritable, isProtectedUser, t]
   )
 
   const handleToggleStatus = React.useCallback(
@@ -333,16 +416,24 @@ export function PersonalClient({
         toast.error(t("permissionDenied"))
         return
       }
+      if (isProtectedUser(personal)) {
+        toast.error(t("messages.cannotDisableSelfOrSuperAdmin"))
+        return
+      }
       setPersonalToToggle(personal)
       setIsStatusConfirmOpen(true)
     },
-    [isWritable, t]
+    [isWritable, isProtectedUser, t]
   )
 
   const handleConfirmToggleStatus = async () => {
     if (!personalToToggle) return
     if (!isWritable) {
       toast.error(t("permissionDenied"))
+      return
+    }
+    if (isProtectedUser(personalToToggle)) {
+      toast.error(t("messages.cannotDisableSelfOrSuperAdmin"))
       return
     }
 
@@ -358,7 +449,7 @@ export function PersonalClient({
         setIsStatusConfirmOpen(false)
         router.refresh()
       } else {
-        toast.error(t("messages.errorStatus"))
+        toast.error(result?.message || t("messages.errorStatus"))
       }
     } catch {
       toast.error(t("messages.errorGeneric"))
@@ -440,9 +531,20 @@ export function PersonalClient({
         },
         t,
         projectMap,
-        isWritable
+        isWritable,
+        currentUserId,
+        currentUsername
       ),
-    [t, handleEdit, handleDeleteClick, handleToggleStatus, projectMap, isWritable]
+    [
+      t,
+      handleEdit,
+      handleDeleteClick,
+      handleToggleStatus,
+      projectMap,
+      isWritable,
+      currentUserId,
+      currentUsername,
+    ]
   )
 
   const dateButtonLabel = React.useMemo(() => {
@@ -552,6 +654,7 @@ export function PersonalClient({
               <Calendar
                 mode="single"
                 selected={selectedDate}
+                locale={locale === "th" ? th : enUS}
                 onSelect={(date) => {
                   setSelectedDate(date)
                   setIsCalendarOpen(false)
@@ -617,11 +720,16 @@ export function PersonalClient({
 
       {/* Middle & Bottom Table Section */}
       <div className="flex-1 flex flex-col min-h-0">
-        <DataTable columns={columns} data={filteredData} loading={isLoading} />
+        <DataTable columns={columns} data={filteredData} />
       </div>
 
       {/* Edit/Add Modal */}
-      <Dialog open={isEditOpen && isWritable} onOpenChange={setIsEditOpen}>
+      <Dialog
+        open={isEditOpen && isWritable}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsEditOpen(open)
+        }}
+      >
         <DialogContent className="sm:max-w-[550px] max-h-[85vh] p-0 gap-0 overflow-hidden flex flex-col">
           <DialogHeader className="px-6 pt-5 pb-3 border-b border-border/40 shrink-0">
             <DialogTitle>{editingPersonal ? t("form.editTitle") : t("form.addTitle")}</DialogTitle>
@@ -631,10 +739,12 @@ export function PersonalClient({
             roles={roles}
             rolesByProject={rolesByProject}
             realmRoles={realmRoles}
-            projects={isSuperAdmin ? projects : projects.filter((p) => p.id === currentProjectId)}
+            projects={formProjects}
             canAssignSuperAdmin={isSuperAdmin}
             onSubmit={handleSave}
-            onCancel={() => setIsEditOpen(false)}
+            onCancel={() => {
+              if (!isLoading) setIsEditOpen(false)
+            }}
             isLoading={isLoading}
             isWritable={isWritable}
           />
@@ -642,7 +752,12 @@ export function PersonalClient({
       </Dialog>
 
       {/* Delete Confirmation Modal */}
-      <AlertDialog open={isDeleteOpen && isWritable} onOpenChange={setIsDeleteOpen}>
+      <AlertDialog
+        open={isDeleteOpen && isWritable}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsDeleteOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.deleteTitle")}</AlertDialogTitle>
@@ -673,7 +788,12 @@ export function PersonalClient({
       </AlertDialog>
 
       {/* Status Change Confirmation Modal */}
-      <AlertDialog open={isStatusConfirmOpen && isWritable} onOpenChange={setIsStatusConfirmOpen}>
+      <AlertDialog
+        open={isStatusConfirmOpen && isWritable}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsStatusConfirmOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.statusTitle")}</AlertDialogTitle>

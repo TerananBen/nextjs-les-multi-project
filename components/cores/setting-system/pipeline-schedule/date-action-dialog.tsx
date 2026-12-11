@@ -19,6 +19,13 @@ import {
 } from "@/components/ui/dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import type { DashboardPipelineItem, DateActionConfirmPayload } from "@/types/pipeline-schedule"
 
@@ -27,7 +34,7 @@ interface DateActionDialogProps {
   onOpenChange: (open: boolean) => void
   item: DashboardPipelineItem | null
   actionType: "repair" | "restore"
-  onConfirm: (item: DashboardPipelineItem, payload: DateActionConfirmPayload) => Promise<void>
+  onConfirm: (item: DashboardPipelineItem, payload: DateActionConfirmPayload) => Promise<boolean>
 }
 
 export function DateActionDialog({
@@ -44,6 +51,7 @@ export function DateActionDialog({
   const locale = useLocale()
   const [isLoading, setIsLoading] = React.useState(false)
   const [reprocessDashboard, setReprocessDashboard] = React.useState(false)
+  const [selectedProjectId, setSelectedProjectId] = React.useState<string>("")
 
   // Normalize bounds: minDate to 00:00:00.000 so createdAt day is fully selectable
   const minDate = React.useMemo(() => {
@@ -78,14 +86,15 @@ export function DateActionDialog({
     return { from: today, to: today }
   })
 
-  // Reset date range to current date when dialog opens
+  // Reset date range and selected project when dialog opens
   React.useEffect(() => {
     if (open) {
       const today = new Date()
       setDateRange({ from: today, to: today })
       setReprocessDashboard(false)
+      setSelectedProjectId(item?.projects?.[0]?.id || "")
     }
-  }, [open])
+  }, [open, item])
 
   const formatDayDisplay = (d: Date) => {
     if (locale === "th") {
@@ -110,22 +119,31 @@ export function DateActionDialog({
       const endDate = format(dateRange.to || dateRange.from, "yyyy-MM-dd")
       const isSingleDay =
         !dateRange.to || format(dateRange.from, "yyyy-MM-dd") === format(dateRange.to, "yyyy-MM-dd")
-      await onConfirm(item, {
+      const ok = await onConfirm(item, {
         startDate,
         endDate,
         targetDate: isSingleDay ? startDate : undefined,
         isSingleDay,
         reprocessDashboard: actionType === "restore" ? reprocessDashboard : undefined,
-        projectId: item?.projects?.[0]?.id || item?.id,
+        projectId: selectedProjectId || item?.projects?.[0]?.id || item?.id,
       })
-      onOpenChange(false)
+      if (ok) {
+        onOpenChange(false)
+      }
     } finally {
       setIsLoading(false)
     }
   }
 
+  const itemProjects = item?.projects || []
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!isLoading) onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent className="max-w-md w-[95vw] p-0 overflow-hidden rounded-xl">
         <DialogHeader className="p-4 sm:p-5 border-b border-border/80 bg-muted/30">
           <div className="flex items-center gap-3">
@@ -168,6 +186,34 @@ export function DateActionDialog({
                   {maxDate ? formatDayDisplay(maxDate) : "-"}
                 </span>
               </div>
+            </div>
+          )}
+
+          {/* Target Project Selector */}
+          {itemProjects.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">{t("projectLabel")}</label>
+              <Select
+                value={selectedProjectId || itemProjects[0]?.id || ""}
+                onValueChange={setSelectedProjectId}
+                disabled={isLoading || itemProjects.length <= 1}
+              >
+                <SelectTrigger className="h-10 w-full bg-background text-sm cursor-pointer shadow-xs">
+                  <SelectValue placeholder={t("selectProject")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {itemProjects.map((proj) => {
+                    const label = proj.displayName
+                      ? `${proj.displayName}${proj.projectName && proj.displayName !== proj.projectName ? ` (${proj.projectName})` : ""}`
+                      : proj.projectName || proj.projectId
+                    return (
+                      <SelectItem key={proj.id} value={proj.id} className="cursor-pointer text-sm">
+                        {label}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
             </div>
           )}
 

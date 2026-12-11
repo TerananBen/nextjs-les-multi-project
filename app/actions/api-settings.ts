@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { invalidateAuthorizedMenuCache } from "@/app/actions/auth"
-import { fetchNestJs } from "@/lib/nestjs"
+import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
 import { getActiveProjectCode } from "@/lib/project"
 import { getAuthToken } from "@/lib/auth-cookies"
 import { DEFAULT_SYSTEM_MENUS } from "@/config/menus"
@@ -11,6 +11,27 @@ import type { ApiMenuSetting, SaveApiSettingResponse } from "@/types/api-setting
 const API_VERSION_CACHE_TTL_MS = 60_000
 const apiVersionCache = new Map<string, { data: ApiMenuSetting[]; expiresAt: number }>()
 const inFlightApiVersionRequests = new Map<string, Promise<ApiMenuSetting[]>>()
+
+const buildDefaultApiMenus = (): ApiMenuSetting[] =>
+  DEFAULT_SYSTEM_MENUS.map((item) => ({
+    menu_id: item.menu_id,
+    menu_name: item.menu_name,
+    api_version: item.api_version ?? 1,
+    is_configured: false,
+  }))
+
+const extractApiMenuList = (raw: unknown): ApiMenuSetting[] | null => {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return raw as ApiMenuSetting[]
+  }
+  if (raw && typeof raw === "object" && "dataReturn" in raw) {
+    const dataReturn = (raw as { dataReturn?: unknown }).dataReturn
+    if (Array.isArray(dataReturn) && dataReturn.length > 0) {
+      return dataReturn as ApiMenuSetting[]
+    }
+  }
+  return null
+}
 
 const invalidateApiVersionCache = (projectKey?: string): void => {
   if (projectKey) {
@@ -50,34 +71,19 @@ export async function getApiMenuSettingsAction(projectId?: string): Promise<ApiM
             },
           }
         )
-        if (res) {
-          let resolved: ApiMenuSetting[] | null = null
-          if (Array.isArray(res) && res.length > 0) {
-            resolved = res
-          } else if (
-            "dataReturn" in res &&
-            Array.isArray(res.dataReturn) &&
-            res.dataReturn.length > 0
-          ) {
-            resolved = res.dataReturn
-          }
-          if (resolved) {
-            apiVersionCache.set(cacheKey, {
-              data: resolved,
-              expiresAt: Date.now() + API_VERSION_CACHE_TTL_MS,
-            })
-            return resolved
-          }
+        const resolved = extractApiMenuList(res)
+        if (resolved) {
+          apiVersionCache.set(cacheKey, {
+            data: resolved,
+            expiresAt: Date.now() + API_VERSION_CACHE_TTL_MS,
+          })
+          return resolved
         }
       } catch (error) {
         console.warn("[API Settings] Backend API lookup failed, using default settings:", error)
       }
 
-      return DEFAULT_SYSTEM_MENUS.map((item) => ({
-        menu_id: item.menu_id,
-        menu_name: item.menu_name,
-        api_version: item.api_version ?? 1,
-      }))
+      return buildDefaultApiMenus()
     })().finally(() => {
       if (inFlightApiVersionRequests.get(cacheKey) === pending) {
         inFlightApiVersionRequests.delete(cacheKey)
@@ -88,11 +94,83 @@ export async function getApiMenuSettingsAction(projectId?: string): Promise<ApiM
     return pending
   }
 
-  return DEFAULT_SYSTEM_MENUS.map((item) => ({
-    menu_id: item.menu_id,
-    menu_name: item.menu_name,
-    api_version: item.api_version ?? 1,
-  }))
+  return buildDefaultApiMenus()
+}
+
+export async function getApiMenuSettingsDetailedAction(projectId?: string): Promise<{
+  success: boolean
+  data: ApiMenuSetting[]
+  isConfigured: boolean
+  message?: string
+}> {
+  const token = await getAuthToken()
+  const activeProject =
+    projectId && projectId.trim() ? projectId.trim() : await getActiveProjectCode()
+  const cacheKey = activeProject.trim().toLowerCase()
+
+  if (!token) {
+    return {
+      success: false,
+      data: [],
+      isConfigured: false,
+      message: "Unauthorized",
+    }
+  }
+
+  const cached = apiVersionCache.get(cacheKey)
+  if (cached && Date.now() < cached.expiresAt) {
+    return {
+      success: true,
+      data: cached.data,
+      isConfigured: cached.data[0]?.is_configured ?? true,
+    }
+  }
+
+  try {
+    const res = await fetchNestJsDetailed<ApiMenuSetting[] | { dataReturn: ApiMenuSetting[] }>(
+      `/api/settings/api-version?project_id=${encodeURIComponent(activeProject)}`,
+      {
+        headers: {
+          "X-Project-Name": activeProject,
+        },
+      }
+    )
+
+    if (!res.ok) {
+      return {
+        success: false,
+        data: [],
+        isConfigured: false,
+        message: res.message || `HTTP ${res.status}`,
+      }
+    }
+
+    const resolved = extractApiMenuList(res.data)
+    if (resolved) {
+      apiVersionCache.set(cacheKey, {
+        data: resolved,
+        expiresAt: Date.now() + API_VERSION_CACHE_TTL_MS,
+      })
+      return {
+        success: true,
+        data: resolved,
+        isConfigured: resolved[0]?.is_configured ?? true,
+      }
+    }
+
+    return {
+      success: true,
+      data: buildDefaultApiMenus(),
+      isConfigured: false,
+    }
+  } catch (error) {
+    console.error("[API Settings] Detailed lookup failed:", error)
+    return {
+      success: false,
+      data: [],
+      isConfigured: false,
+    }
+  }
 }
 
 export async function saveApiMenuSettingAction(
@@ -154,6 +232,15 @@ export async function saveAllApiMenuSettingsAction(
     return { result: false, message: "Unauthorized" }
   }
 
+  const sanitizedItems = items.map((item) => ({
+    menu_id: item.menu_id,
+    api_version: Math.max(1, Math.floor(Number(item.api_version) || 1)),
+  }))
+
+  if (sanitizedItems.length === 0) {
+    return { result: false, message: "No settings provided" }
+  }
+
   try {
     const res = await fetchNestJs<{ result?: boolean; success?: boolean }>(
       "/api/settings/api-version",
@@ -163,7 +250,7 @@ export async function saveAllApiMenuSettingsAction(
           "X-Project-Name": activeProject,
         },
         body: JSON.stringify({
-          settings: items,
+          settings: sanitizedItems,
           project_id: activeProject,
         }),
       }
@@ -179,7 +266,7 @@ export async function saveAllApiMenuSettingsAction(
 
     // Fallback to individual calls
     const results = await Promise.all(
-      items.map((i) =>
+      sanitizedItems.map((i) =>
         fetchNestJs<{ result?: boolean; success?: boolean }>("/api/settings/api-version", {
           method: "POST",
           headers: {
@@ -193,7 +280,7 @@ export async function saveAllApiMenuSettingsAction(
         })
       )
     )
-    const allOk = results.some((r) => r && Boolean(r.result || r.success))
+    const allOk = results.length > 0 && results.every((r) => Boolean(r && (r.result || r.success)))
     if (allOk) {
       invalidateApiVersionCache(activeProject)
       await invalidateAuthorizedMenuCache()

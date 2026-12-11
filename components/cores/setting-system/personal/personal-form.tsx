@@ -83,7 +83,9 @@ function generateRandomPassword(length = 12): string {
   return combined.join("")
 }
 
-const createFormSchema = (t: (key: string) => string) => {
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]+$/
+
+const createFormSchema = (t: (key: string) => string, isEdit: boolean) => {
   const projectRoleSchema = z.object({
     project_id: z
       .string({ error: t("form.projectsRequired") })
@@ -101,9 +103,14 @@ const createFormSchema = (t: (key: string) => string) => {
       personal_lastname: z
         .string({ error: t("form.lastNameRequired") })
         .refine((v) => v.trim().length > 0, { error: t("form.lastNameRequired") }),
-      personal_username: z
-        .string({ error: t("form.usernameRequired") })
-        .refine((v) => v.trim().length > 0, { error: t("form.usernameRequired") }),
+      personal_username: isEdit
+        ? z
+            .string({ error: t("form.usernameRequired") })
+            .refine((v) => v.trim().length > 0, { error: t("form.usernameRequired") })
+        : z
+            .string({ error: t("form.usernameRequired") })
+            .refine((v) => v.trim().length > 0, { error: t("form.usernameRequired") })
+            .refine((v) => USERNAME_REGEX.test(v.trim()), { error: t("form.usernameInvalid") }),
       personal_email: z
         .string()
         .optional()
@@ -168,7 +175,17 @@ export function PersonalForm({
   const [copiedPassword, setCopiedPassword] = React.useState(false)
   const [isResetConfirmOpen, setIsResetConfirmOpen] = React.useState(false)
   const [isResettingPassword, setIsResettingPassword] = React.useState(false)
+  const [isCheckingUsername, setIsCheckingUsername] = React.useState(false)
   const [lastResetPassword, setLastResetPassword] = React.useState<string | null>(null)
+  const copyTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current)
+      }
+    }
+  }, [])
 
   const resolveToProjectId = React.useCallback(
     (idOrCode: string) => {
@@ -344,7 +361,10 @@ export function PersonalForm({
     )
   }, [initialData, superAdminRole])
 
-  const formSchema = React.useMemo(() => createFormSchema(t), [t])
+  const formSchema = React.useMemo(
+    () => createFormSchema(t, Boolean(initialData)),
+    [t, initialData]
+  )
 
   const form = useForm<PersonalFormValues>({
     resolver: zodResolver(formSchema),
@@ -374,7 +394,10 @@ export function PersonalForm({
       await navigator.clipboard.writeText(pwd)
       setCopiedPassword(true)
       toast.success(t("form.passwordCopied"))
-      setTimeout(() => setCopiedPassword(false), 2000)
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current)
+      }
+      copyTimeoutRef.current = setTimeout(() => setCopiedPassword(false), 2000)
     } catch {
       // Defensive clipboard fallback
     }
@@ -540,20 +563,38 @@ export function PersonalForm({
     }
   }
 
+  const isBusy = Boolean(isLoading || isCheckingUsername || isResettingPassword)
+
   const handleSubmit = async (values: PersonalFormValues) => {
+    const trimmedUsername = values.personal_username.trim()
+    const trimmedFirstname = values.personal_firstname.trim()
+    const trimmedLastname = values.personal_lastname.trim()
+    const trimmedEmail = (values.personal_email || "").trim()
+
     // Check if username is changed or new
-    if (!initialData || initialData.personal_username !== values.personal_username) {
-      const checkResult = await checkPersonalUsername(values.personal_username)
-      if (checkResult && checkResult.result && checkResult.dataReturn === "1") {
-        form.setError("personal_username", {
-          type: "manual",
-          message: t("form.usernameExists"),
-        })
-        return
+    if (!initialData || initialData.personal_username !== trimmedUsername) {
+      setIsCheckingUsername(true)
+      try {
+        const checkResult = await checkPersonalUsername(trimmedUsername)
+        if (checkResult && checkResult.result && checkResult.dataReturn === "1") {
+          form.setError("personal_username", {
+            type: "manual",
+            message: t("form.usernameExists"),
+          })
+          return
+        }
+      } finally {
+        setIsCheckingUsername(false)
       }
     }
 
-    const submitValues: PersonalFormValues = { ...values }
+    const submitValues: PersonalFormValues = {
+      ...values,
+      personal_username: trimmedUsername,
+      personal_firstname: trimmedFirstname,
+      personal_lastname: trimmedLastname,
+      personal_email: trimmedEmail,
+    }
 
     if (initialData) {
       // Password updates in Edit mode are handled exclusively via Reset Password button
@@ -894,7 +935,7 @@ export function PersonalForm({
                                       )
                                       const colorClass =
                                         COLOR_PRESET_BG_CLASSES[project?.color || "skyblue"] ||
-                                        "bg-[#0895d8]"
+                                        "bg-sky-500"
                                       return (
                                         <Badge
                                           key={projectId}
@@ -965,7 +1006,7 @@ export function PersonalForm({
                                 const isSelected = selectedIds.includes(project.id)
                                 const colorClass =
                                   COLOR_PRESET_BG_CLASSES[project.color || "skyblue"] ||
-                                  "bg-[#0895d8]"
+                                  "bg-sky-500"
                                 return (
                                   <div
                                     key={project.id}
@@ -1033,7 +1074,7 @@ export function PersonalForm({
                             p.code === pr.project_id
                         )
                         const colorClass =
-                          COLOR_PRESET_BG_CLASSES[project?.color || "skyblue"] || "bg-[#0895d8]"
+                          COLOR_PRESET_BG_CLASSES[project?.color || "skyblue"] || "bg-sky-500"
                         const availRoles = getRolesForProject(pr.project_id)
 
                         return (
@@ -1102,7 +1143,7 @@ export function PersonalForm({
               variant="outline"
               size="sm"
               onClick={onCancel}
-              disabled={isLoading}
+              disabled={isBusy}
               className="cursor-pointer h-9 px-4 text-xs shadow-2xs"
             >
               {t("form.cancel")}
@@ -1110,19 +1151,24 @@ export function PersonalForm({
             <Button
               type="submit"
               size="sm"
-              disabled={isLoading || !isWritable}
+              disabled={isBusy || !isWritable}
               className={cn(
                 "cursor-pointer h-9 px-4 text-xs font-medium shadow-2xs",
                 !isWritable && "opacity-50 cursor-not-allowed"
               )}
             >
-              {isLoading ? t("form.saving") : t("form.save")}
+              {isLoading || isCheckingUsername ? t("form.saving") : t("form.save")}
             </Button>
           </div>
         </form>
       </Form>
 
-      <AlertDialog open={isResetConfirmOpen} onOpenChange={setIsResetConfirmOpen}>
+      <AlertDialog
+        open={isResetConfirmOpen}
+        onOpenChange={(open) => {
+          if (!isResettingPassword) setIsResetConfirmOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.resetPasswordTitle")}</AlertDialogTitle>

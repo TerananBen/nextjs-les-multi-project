@@ -34,18 +34,25 @@ interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[]
   loading?: boolean
+  resetKey?: string
 }
 
 export function DataTable<TData, TValue>({
   columns,
   data,
   loading = false,
+  resetKey,
 }: DataTableProps<TData, TValue>) {
   const t = useTranslations("MenuSettings")
   const [pagination, setPagination] = React.useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   })
+
+  React.useEffect(() => {
+    if (resetKey === undefined) return
+    setPagination((prev) => (prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 }))
+  }, [resetKey])
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({

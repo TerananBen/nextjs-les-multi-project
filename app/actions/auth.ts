@@ -390,7 +390,7 @@ const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
                 menu_id: "17",
                 menu_name: "system_api_setting",
                 label: "API Settings",
-                path: "/setting-system/api-settings",
+                path: "/setting-system/menu-superadmin",
                 readable: "1",
                 writable: "1",
                 control: "1",

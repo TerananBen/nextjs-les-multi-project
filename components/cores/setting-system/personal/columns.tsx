@@ -25,8 +25,24 @@ export const getColumns = (
   { onEdit, onDelete, onToggleStatus }: PersonalColumnActions,
   t: (key: string) => string,
   projectMap?: Map<string, string>,
-  isWritable: boolean = true
+  isWritable: boolean = true,
+  currentUserId?: string,
+  currentUsername?: string
 ): ColumnDef<PersonalItem>[] => {
+  const isProtectedUser = (user: PersonalItem): boolean => {
+    const roleLower = (user.roleName || "").toLowerCase()
+    const isSuperAdminUser =
+      roleLower.includes("superadmin") ||
+      roleLower.includes("super_admin") ||
+      roleLower.includes("super-admin")
+    const normalizedCurrentUsername = currentUsername?.trim().toLowerCase()
+    const isSelf =
+      (Boolean(currentUserId) && user.personal_id === currentUserId) ||
+      (Boolean(normalizedCurrentUsername) &&
+        user.personal_username.trim().toLowerCase() === normalizedCurrentUsername)
+    return isSuperAdminUser || isSelf
+  }
+
   const cols: ColumnDef<PersonalItem>[] = [
     {
       accessorFn: (row) => `${row.first_name} ${row.last_name}`,
@@ -54,6 +70,7 @@ export const getColumns = (
       },
     },
     {
+      accessorKey: "personal_username",
       id: "personal_username",
       header: ({ column }) => {
         return (
@@ -203,16 +220,22 @@ export const getColumns = (
       header: () => <div className="text-center">{t("table.status")}</div>,
       cell: ({ row }) => {
         const isUsable = row.original.usable === "Y"
+        const isProtected = isProtectedUser(row.original)
+        const canToggle = isWritable && !isProtected
         return (
           <div className="flex justify-center">
             <Badge
               variant={isUsable ? "default" : "secondary"}
               className={cn(
                 "text-xs font-normal",
-                isWritable ? "cursor-pointer" : "cursor-not-allowed opacity-60",
-                isUsable && "bg-emerald-600 hover:bg-emerald-700 text-white border-transparent"
+                canToggle ? "cursor-pointer" : "cursor-not-allowed opacity-70",
+                isUsable &&
+                  (canToggle
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-transparent"
+                    : "bg-emerald-600 text-white border-transparent")
               )}
               onClick={() => {
+                if (isProtected) return
                 if (isWritable) onToggleStatus(row.original)
                 else toast.error(t("table.permissionDenied") || t("permissionDenied"))
               }}
@@ -228,11 +251,7 @@ export const getColumns = (
       size: 70,
       header: () => <div className="text-center">{t("table.actions")}</div>,
       cell: ({ row }) => {
-        const roleName = (row.original.roleName || "").toLowerCase()
-        const isSuperAdminUser =
-          roleName.includes("superadmin") ||
-          roleName.includes("super_admin") ||
-          roleName.includes("super-admin")
+        const isProtected = isProtectedUser(row.original)
 
         return (
           <div className="flex justify-center">
@@ -255,7 +274,7 @@ export const getColumns = (
                   <Edit className="mr-2 h-4 w-4" />
                   {t("table.edit")}
                 </DropdownMenuItem>
-                {!isSuperAdminUser && (
+                {!isProtected && (
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => {

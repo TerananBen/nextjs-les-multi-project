@@ -50,6 +50,7 @@ const COLOR_OPTIONS: ColorPreset[] = [
 ]
 
 const PROJECT_TYPE_OPTIONS: ProjectType[] = ["outdoor", "indoor"]
+const PROJECT_ID_REGEX = /^[a-zA-Z0-9_-]{2,50}$/
 
 const createFormSchema = (t: (key: string) => string, isEdit: boolean) =>
   z.object({
@@ -57,7 +58,8 @@ const createFormSchema = (t: (key: string) => string, isEdit: boolean) =>
       ? z.string().optional()
       : z
           .string({ error: t("form.idRequired") })
-          .refine((v) => v.trim().length > 0, { error: t("form.idRequired") }),
+          .refine((v) => v.trim().length > 0, { error: t("form.idRequired") })
+          .refine((v) => PROJECT_ID_REGEX.test(v.trim()), { error: t("form.idInvalid") }),
     name: z
       .string({ error: t("form.nameRequired") })
       .refine((v) => v.trim().length > 0, { error: t("form.nameRequired") }),
@@ -127,6 +129,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
 
   const [uploadingField, setUploadingField] = React.useState<"logo" | "appIcon" | null>(null)
   const [isUploading, setIsUploading] = React.useState(false)
+  const [isCheckingId, setIsCheckingId] = React.useState(false)
   const [pendingFiles, setPendingFiles] = React.useState<{ logo?: File; appIcon?: File }>({})
   const [logoError, setLogoError] = React.useState(false)
   const [appIconError, setAppIconError] = React.useState(false)
@@ -223,7 +226,7 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
     }
   }, [initialData, form, revokePreviewUrl])
 
-  const isBusy = Boolean(isLoading || isUploading)
+  const isBusy = Boolean(isLoading || isUploading || isCheckingId)
 
   const handleSubmit = async (values: ProjectFormValues) => {
     if (!initialData) {
@@ -232,10 +235,19 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
         form.setError("id", { message: t("form.idRequired") })
         return
       }
-      const check = await checkProjectId(cleanId)
-      if (check.exists) {
-        form.setError("id", { message: t("form.idExists") })
+      if (!PROJECT_ID_REGEX.test(cleanId)) {
+        form.setError("id", { message: t("form.idInvalid") })
         return
+      }
+      setIsCheckingId(true)
+      try {
+        const check = await checkProjectId(cleanId)
+        if (check.exists) {
+          form.setError("id", { message: t("form.idExists") })
+          return
+        }
+      } finally {
+        setIsCheckingId(false)
       }
     }
 
@@ -646,7 +658,11 @@ export function ProjectForm({ initialData, onSubmit, onCancel, isLoading }: Proj
             disabled={isBusy}
             className="cursor-pointer h-9 px-4 text-xs font-medium shadow-2xs"
           >
-            {isUploading ? t("form.uploading") : isLoading ? t("form.saving") : t("form.save")}
+            {isUploading
+              ? t("form.uploading")
+              : isLoading || isCheckingId
+                ? t("form.saving")
+                : t("form.save")}
           </Button>
         </div>
       </form>

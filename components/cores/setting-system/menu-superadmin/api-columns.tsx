@@ -38,16 +38,23 @@ function ApiVersionCell({
     if (disabled) return
     const str = e.target.value
     setVal(str)
-    const parsed = parseInt(str, 10)
-    if (!isNaN(parsed) && parsed >= 1) {
-      handleCommit(parsed)
+    if (/^\d+$/.test(str)) {
+      const parsed = Number.parseInt(str, 10)
+      if (parsed >= 1) {
+        handleCommit(parsed)
+      }
     }
   }
 
   const handleBlur = () => {
     if (disabled) return
-    const parsed = parseInt(String(val), 10)
-    if (isNaN(parsed) || parsed < 1) {
+    const trimmed = String(val).trim()
+    if (!/^\d+$/.test(trimmed)) {
+      setVal(item.api_version)
+      return
+    }
+    const parsed = Number.parseInt(trimmed, 10)
+    if (Number.isNaN(parsed) || parsed < 1) {
       setVal(item.api_version)
     } else if (parsed !== item.api_version) {
       handleCommit(parsed)
@@ -56,6 +63,10 @@ function ApiVersionCell({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (disabled) return
+    if (e.key === "." || e.key === "," || e.key === "e" || e.key === "E" || e.key === "-") {
+      e.preventDefault()
+      return
+    }
     if (e.key === "Enter") {
       ;(e.target as HTMLInputElement).blur()
     }
@@ -66,6 +77,7 @@ function ApiVersionCell({
       <Input
         type="number"
         min={1}
+        step={1}
         value={val}
         disabled={disabled}
         onChange={handleChange}

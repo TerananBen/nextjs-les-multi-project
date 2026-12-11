@@ -22,8 +22,14 @@ export const usePermissionsColumns = (
         cell: ({ row }) => {
           const rawName = row.original.menu_name
           const translationKey = `menuNames.txt_list_name_${rawName}`
+          let displayName = rawName
+          try {
+            displayName = t(translationKey as never)
+          } catch {
+            displayName = rawName
+          }
 
-          return <span className="font-medium text-foreground">{t(translationKey as never)}</span>
+          return <span className="font-medium text-foreground">{displayName || rawName}</span>
         },
       },
       {
@@ -58,8 +64,8 @@ export const usePermissionsColumns = (
         header: t("writable"),
         size: 140,
         cell: ({ row }) => {
-          const isChecked = row.original.writable === "1"
           const isReadable = row.original.readable === "1"
+          const isChecked = isReadable && row.original.writable === "1"
           const isAllowed = canWrite && isReadable
           return (
             <div className="flex justify-center items-center">
@@ -87,8 +93,8 @@ export const usePermissionsColumns = (
         header: t("control"),
         size: 140,
         cell: ({ row }) => {
-          const isChecked = row.original.control === "1"
           const isReadable = row.original.readable === "1"
+          const isChecked = isReadable && row.original.control === "1"
           const isAllowed = canWrite && isReadable
           return (
             <div className="flex justify-center items-center">

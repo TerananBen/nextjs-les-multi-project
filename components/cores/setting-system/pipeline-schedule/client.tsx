@@ -257,7 +257,7 @@ export function PipelineScheduleClient({
   const handleConfirmRepair = async (
     item: DashboardPipelineItem,
     payload: DateActionConfirmPayload
-  ) => {
+  ): Promise<boolean> => {
     try {
       const targetProjectId = payload.projectId || item.projects?.[0]?.id || item.id
       const res = await repairPipelineProject(targetProjectId, {
@@ -268,11 +268,14 @@ export function PipelineScheduleClient({
       if (res.success) {
         toast.success(t("repairDialog.success"))
         router.refresh()
+        return true
       } else {
         toast.error(res.message || t("repairDialog.error"))
+        return false
       }
     } catch {
       toast.error(t("repairDialog.error"))
+      return false
     }
   }
 
@@ -280,7 +283,7 @@ export function PipelineScheduleClient({
   const handleConfirmRestore = async (
     item: DashboardPipelineItem,
     payload: DateActionConfirmPayload
-  ) => {
+  ): Promise<boolean> => {
     try {
       const targetProjectId = payload.projectId || item.projects?.[0]?.id || item.id
       const res = await restorePipelineProject(targetProjectId, {
@@ -291,11 +294,14 @@ export function PipelineScheduleClient({
       if (res.success) {
         toast.success(t("restoreDialog.success"))
         router.refresh()
+        return true
       } else {
         toast.error(res.message || t("restoreDialog.error"))
+        return false
       }
     } catch {
       toast.error(t("restoreDialog.error"))
+      return false
     }
   }
 
@@ -310,8 +316,7 @@ export function PipelineScheduleClient({
           onRestore: handleRestore,
           onTrigger: handleTrigger,
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        t as any,
+        (key: string) => t(key as Parameters<typeof t>[0]),
         isSuperAdmin
       ),
     [
@@ -363,34 +368,35 @@ export function PipelineScheduleClient({
             </Select>
           </div>
 
-          {/* 3.2 Search Input */}
-          <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <Input
-              placeholder={t("filter.searchPlaceholder")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-9 h-9 text-xs sm:text-sm bg-background border-input w-full shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          {/* 3.2 Search Input + Add Configuration & View Logs Actions */}
+          <div className="flex items-center gap-2 flex-1 min-w-0 w-full">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                placeholder={t("filter.searchPlaceholder")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 pr-9 h-9 text-xs sm:text-sm bg-background border-input w-full shadow-2xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
 
-          {/* 3.3 Add Configuration & View Logs Actions */}
-          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
             <Button
               onClick={handleAdd}
-              className="cursor-pointer flex-1 sm:flex-none h-9 px-4 text-xs font-medium shadow-2xs bg-primary text-primary-foreground hover:bg-primary/90"
+              aria-label={t("filter.addConfig")}
+              title={t("filter.addConfig")}
+              className="cursor-pointer shrink-0 h-9 w-9 sm:w-auto px-0 sm:px-4 text-xs font-medium shadow-2xs bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              <Plus className="mr-1.5 h-4 w-4" />
-              {t("filter.addConfig")}
+              <Plus className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">{t("filter.addConfig")}</span>
             </Button>
 
             {/* Item 4: View Logs Button (Icon only) */}
@@ -443,7 +449,12 @@ export function PipelineScheduleClient({
       />
 
       {/* Toggle Status Confirmation Dialog (Item 14 - matching setting-system/personal) */}
-      <AlertDialog open={isStatusConfirmOpen} onOpenChange={setIsStatusConfirmOpen}>
+      <AlertDialog
+        open={isStatusConfirmOpen}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsStatusConfirmOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.statusTitle")}</AlertDialogTitle>
@@ -470,7 +481,12 @@ export function PipelineScheduleClient({
       </AlertDialog>
 
       {/* Delete Configuration Confirmation Dialog (Item 15 - matching setting-system/personal) */}
-      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+      <AlertDialog
+        open={isDeleteOpen}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsDeleteOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.deleteTitle")}</AlertDialogTitle>
@@ -497,7 +513,12 @@ export function PipelineScheduleClient({
       </AlertDialog>
 
       {/* Trigger Confirmation Dialog (Item 1) */}
-      <AlertDialog open={isTriggerConfirmOpen} onOpenChange={setIsTriggerConfirmOpen}>
+      <AlertDialog
+        open={isTriggerConfirmOpen}
+        onOpenChange={(open) => {
+          if (!isLoading) setIsTriggerConfirmOpen(open)
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("form.triggerTitle")}</AlertDialogTitle>

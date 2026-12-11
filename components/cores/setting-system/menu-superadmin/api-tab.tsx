@@ -4,7 +4,10 @@ import * as React from "react"
 import { useTranslations } from "next-intl"
 import type { ApiMenuSetting } from "@/types/api-settings"
 import type { ProjectConfig } from "@/config/projects/types"
-import { getApiMenuSettingsAction, saveAllApiMenuSettingsAction } from "@/app/actions/api-settings"
+import {
+  getApiMenuSettingsDetailedAction,
+  saveAllApiMenuSettingsAction,
+} from "@/app/actions/api-settings"
 import { usePermission } from "@/components/providers/permission-provider"
 import { useApiSettingsColumns } from "./api-columns"
 import { DataTable } from "./api-data-table"
@@ -65,32 +68,50 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
   const [saving, setSaving] = React.useState(false)
   const [loadingProject, setLoadingProject] = React.useState(false)
 
-  // Sync savedMap when initialData changes from server, only if viewing initialMatched project
+  const selectedProjectRef = React.useRef(selectedProjectId)
+  const requestIdRef = React.useRef(0)
+
+  // Sync savedMap only when server-provided initialData changes while viewing initialMatched project
   React.useEffect(() => {
-    if (selectedProjectId === initialMatched) {
+    if (selectedProjectRef.current === initialMatched) {
       setData(initialData)
       setSavedMap(new Map(initialData.map((d) => [d.menu_id, d.api_version])))
-      setIsConfigured(initialData[0]?.is_configured ?? true)
+      setIsConfigured(initialData.length > 0 ? (initialData[0]?.is_configured ?? true) : false)
     }
-  }, [initialData, initialMatched, selectedProjectId])
+  }, [initialData, initialMatched])
 
   const handleProjectChange = async (projectId: string) => {
+    const reqId = ++requestIdRef.current
+    selectedProjectRef.current = projectId
     setSelectedProjectId(projectId)
+    setSearchQuery("")
     setLoadingProject(true)
     try {
       const projectObj = projects.find((p) => p.id === projectId || p.code === projectId)
       const lookupCode = projectObj?.code || projectObj?.id || projectId
-      const res = await getApiMenuSettingsAction(lookupCode)
-      if (res && res.length > 0) {
-        setData(res)
-        setSavedMap(new Map(res.map((d) => [d.menu_id, d.api_version])))
-        setIsConfigured(res[0]?.is_configured ?? true)
+      const res = await getApiMenuSettingsDetailedAction(lookupCode)
+      if (reqId !== requestIdRef.current) return
+      if (res.success) {
+        setData(res.data)
+        setSavedMap(new Map(res.data.map((d) => [d.menu_id, d.api_version])))
+        setIsConfigured(res.isConfigured)
+      } else {
+        setData([])
+        setSavedMap(new Map())
+        setIsConfigured(false)
+        toast.error(res.message ? `${t("loadError")}: ${res.message}` : t("loadError"))
       }
     } catch (error) {
+      if (reqId !== requestIdRef.current) return
       console.error("Failed to load project API settings:", error)
+      setData([])
+      setSavedMap(new Map())
+      setIsConfigured(false)
       toast.error(t("loadError", { defaultValue: "Failed to load project settings" }))
     } finally {
-      setLoadingProject(false)
+      if (reqId === requestIdRef.current) {
+        setLoadingProject(false)
+      }
     }
   }
 
@@ -210,7 +231,7 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
             </div>
           )}
 
-          {/* Status Badge + Search Input */}
+          {/* Status Badge + Search Input + Save Action */}
           <div className="flex items-center gap-2 flex-1 min-w-0 w-full">
             {projects.length > 0 && (
               <div
@@ -254,12 +275,9 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
                 </button>
               )}
             </div>
-          </div>
 
-          {/* Actions & Unsaved indicator */}
-          <div className="flex items-center justify-end gap-2.5 shrink-0 w-full sm:w-auto">
             {hasChanges && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-semibold shrink-0">
+              <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-semibold shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                 <span>{t("unsavedChanges", { count: modifiedCount })}</span>
               </div>
@@ -269,26 +287,39 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
               <Button
                 size="sm"
                 onClick={handleSaveAll}
-                disabled={saving || loadingProject}
+                disabled={
+                  saving || loadingProject || data.length === 0 || (!hasChanges && isConfigured)
+                }
+                aria-label={saving ? t("saving") : t("save")}
+                title={saving ? t("saving") : t("save")}
                 className={cn(
-                  "h-9 px-4 font-medium transition-all shadow-xs cursor-pointer w-full sm:w-auto flex-1 sm:flex-initial",
-                  hasChanges ? "opacity-100" : "opacity-90"
+                  "h-9 w-9 sm:w-auto px-0 sm:px-4 font-medium transition-all shadow-xs cursor-pointer shrink-0",
+                  hasChanges || !isConfigured ? "opacity-100" : "opacity-60"
                 )}
               >
                 {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 sm:mr-2 animate-spin" />
                 ) : (
-                  <Save className="mr-2 h-4 w-4" />
+                  <Save className="h-4 w-4 sm:mr-2" />
                 )}
-                {saving ? t("saving") : t("save")}
+                <span className="hidden sm:inline">{saving ? t("saving") : t("save")}</span>
               </Button>
             )}
           </div>
+
+          {hasChanges && (
+            <div className="flex sm:hidden items-center justify-end">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>{t("unsavedChanges", { count: modifiedCount })}</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Unconfigured Alert Banner */}
-      {!isConfigured && !loadingProject && (
+      {!isConfigured && !loadingProject && data.length > 0 && (
         <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-900 dark:text-amber-200 shadow-2xs animate-in fade-in-50 duration-200">
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
           <div className="flex flex-col gap-0.5 text-xs sm:text-sm">
@@ -307,7 +338,12 @@ export function ApiTab({ initialData = [], projects = [], initialProjectId }: Ap
 
       {/* Table Section */}
       <div className="flex-1 flex flex-col min-h-0">
-        <DataTable columns={columns} data={filteredData} loading={loadingProject} />
+        <DataTable
+          columns={columns}
+          data={filteredData}
+          loading={loadingProject}
+          resetKey={`${selectedProjectId}:${searchQuery}`}
+        />
       </div>
     </div>
   )

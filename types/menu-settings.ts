@@ -21,6 +21,7 @@ export interface SettingMenuResponse {
   apiName: string
   dateTime: string
   dataReturn: boolean
+  message?: string
 }
 
 export interface KeycloakRoleItem {

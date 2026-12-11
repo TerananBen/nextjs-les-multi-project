@@ -118,7 +118,7 @@ export const getColumns = (
     header: () => <div className="text-center">{t("table.color")}</div>,
     cell: ({ row }) => {
       const color = row.original.color || "skyblue"
-      const bgClass = COLOR_PRESET_BG_CLASSES[color] || "bg-[#0895d8]"
+      const bgClass = COLOR_PRESET_BG_CLASSES[color] || "bg-sky-500"
       return (
         <div className="flex items-center justify-center">
           <div className={cn("h-4 w-4 rounded-full border border-border shadow-xs", bgClass)} />
@@ -152,7 +152,14 @@ export const getColumns = (
     size: 70,
     header: () => <div className="text-center">{t("table.actions")}</div>,
     cell: ({ row }) => {
-      const isDefault = row.original.id === DEFAULT_PROJECT || row.original.id === "project_a"
+      const defaultLower = DEFAULT_PROJECT.toLowerCase()
+      const rowIdLower = (row.original.id || "").trim().toLowerCase()
+      const rowCodeLower = (row.original.code || "").trim().toLowerCase()
+      const isDefault =
+        rowIdLower === defaultLower ||
+        rowCodeLower === defaultLower ||
+        rowIdLower === "project_a" ||
+        rowCodeLower === "project_a"
 
       return (
         <div className="flex justify-center">

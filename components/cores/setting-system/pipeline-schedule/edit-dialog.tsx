@@ -74,18 +74,19 @@ export function EditScheduleDialog({
 }: EditScheduleDialogProps) {
   const t = useTranslations("PipelineSchedule.dialog")
   const [isSaving, setIsSaving] = React.useState(false)
+  const [deletingRowIndex, setDeletingRowIndex] = React.useState<number | null>(null)
   const [selectedProjectToAdd, setSelectedProjectToAdd] = React.useState<string>("")
 
   const formSchema = React.useMemo(() => {
     return z.object({
       name: z.string().min(1, t("errors.nameRequired")),
-      jobType: z.string().default("DashboardPipeline"),
+      jobType: z.string(),
       description: z.string().max(500).optional(),
-      scheduleType: z.string().default("Daily"),
-      dailyTimes: z.string().optional().default("01:00"),
-      staggerDelaySeconds: z.coerce.number().min(0).default(10),
-      timeZoneId: z.string().default("SE Asia Standard Time"),
-      isEnabled: z.boolean().default(true),
+      scheduleType: z.string(),
+      dailyTimes: z.string().optional(),
+      staggerDelaySeconds: z.number().min(0),
+      timeZoneId: z.string(),
+      isEnabled: z.boolean(),
       projects: z
         .array(
           z.object({
@@ -93,11 +94,11 @@ export function EditScheduleDialog({
             backendId: z.string().optional(),
             projectId: z.string(),
             projectName: z.string().optional(),
-            displayName: z.string().default(""),
-            dailyTimes: z.string().default("01:00"),
+            displayName: z.string(),
+            dailyTimes: z.string(),
             startTime: z.string().optional(),
-            hasCustomTime: z.boolean().default(false),
-            isEnabled: z.boolean().default(false),
+            hasCustomTime: z.boolean(),
+            isEnabled: z.boolean(),
           })
         )
         .min(1, t("errors.projectRequired")),
@@ -107,8 +108,7 @@ export function EditScheduleDialog({
   type FormValues = z.infer<typeof formSchema>
 
   const form = useForm<FormValues>({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(formSchema) as any,
+    resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
       jobType: "DashboardPipeline",
@@ -280,7 +280,12 @@ export function EditScheduleDialog({
       const fetchProjectsLive = async () => {
         try {
           const apiProjects = await getPipelineProjects()
-          if (isMounted && apiProjects && apiProjects.length > 0) {
+          if (
+            isMounted &&
+            apiProjects &&
+            apiProjects.length > 0 &&
+            !form.formState.dirtyFields.projects
+          ) {
             let mapped = apiProjects.map(mapProjectItem)
             if (form.getValues("jobType") === "DashboardNotification" && projects.length > 0) {
               mapped = getDefaultNotificationProjects(mapped)
@@ -363,6 +368,8 @@ export function EditScheduleDialog({
 
   // Trigger API only when in Edit mode (item !== null) AND the project has an existing saved backend ID
   const handleDeleteProjectRow = async (index: number) => {
+    if (deletingRowIndex !== null || isSaving) return
+
     // Never call delete API in Add mode (!item)
     if (item && onDeleteProject) {
       const formProjects = form.getValues("projects") || []
@@ -371,10 +378,12 @@ export function EditScheduleDialog({
 
       // Only trigger API if it was an existing project fetched from backend
       if (realBackendId && realBackendId.trim() !== "") {
+        setDeletingRowIndex(index)
         try {
-          await onDeleteProject(realBackendId)
-        } catch {
-          // Ignore API error
+          const deleted = await onDeleteProject(realBackendId)
+          if (!deleted) return
+        } finally {
+          setDeletingRowIndex(null)
         }
       }
     }
@@ -393,7 +402,7 @@ export function EditScheduleDialog({
         scheduleType: values.scheduleType,
         dailyTimes: values.dailyTimes || "01:00",
         staggerDelaySeconds: values.staggerDelaySeconds,
-        timeZoneId: "SE Asia Standard Time",
+        timeZoneId: values.timeZoneId || "SE Asia Standard Time",
         maxConcurrentProjects: projectCount,
         isEnabled: values.isEnabled ?? true,
         projects: values.projects.map((p) => {
@@ -407,12 +416,6 @@ export function EditScheduleDialog({
             startTime: p.startTime || p.dailyTimes || "01:00",
             hasCustomTime: Boolean(p.hasCustomTime),
             isEnabled: p.isEnabled ?? true,
-            retentionDays: 3,
-            wattOver: 300,
-            wattLess: 10,
-            voltOver: 260,
-            voltLess: 180,
-            timeZoneId: "SE Asia Standard Time",
           }
         }),
       }
@@ -422,7 +425,7 @@ export function EditScheduleDialog({
         onOpenChange(false)
       }
     } catch {
-      toast.error(t("errors.nameRequired"))
+      toast.error(t("errors.saveError"))
     } finally {
       setIsSaving(false)
     }
@@ -430,9 +433,15 @@ export function EditScheduleDialog({
 
   const watchedJobType = form.watch("jobType")
   const isNotificationMode = watchedJobType === "DashboardNotification"
+  const isBusy = isSaving || deletingRowIndex !== null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!isBusy) onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent className="w-[95vw] sm:max-w-4xl lg:max-w-5xl max-h-[90dvh] overflow-hidden flex flex-col p-0 rounded-xl">
         <DialogHeader className="px-6 py-4 border-b border-border/40 shrink-0 text-left">
           <DialogTitle className="text-lg font-semibold flex items-center justify-start gap-2">
@@ -548,7 +557,14 @@ export function EditScheduleDialog({
                           min={0}
                           step={1}
                           placeholder={t("delayPlaceholder")}
-                          {...field}
+                          name={field.name}
+                          ref={field.ref}
+                          onBlur={field.onBlur}
+                          value={Number.isFinite(field.value) ? field.value : 0}
+                          onChange={(e) => {
+                            const raw = e.target.value
+                            field.onChange(raw === "" ? 0 : Math.max(0, Number(raw)))
+                          }}
                         />
                       </FormControl>
                       <FormMessage />
@@ -690,11 +706,16 @@ export function EditScheduleDialog({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => handleDeleteProjectRow(index)}
+                                disabled={isBusy}
+                                onClick={() => void handleDeleteProjectRow(index)}
                                 aria-label={t("delete")}
                                 className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 sm:hidden"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                {deletingRowIndex === index ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
                               </Button>
                             </div>
 
@@ -745,11 +766,16 @@ export function EditScheduleDialog({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => handleDeleteProjectRow(index)}
+                                disabled={isBusy}
+                                onClick={() => void handleDeleteProjectRow(index)}
                                 aria-label={t("delete")}
                                 className="h-7 w-7 text-destructive hover:bg-destructive/10 cursor-pointer"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                {deletingRowIndex === index ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
                               </Button>
                             </div>
                           </div>
@@ -769,14 +795,14 @@ export function EditScheduleDialog({
                 size="sm"
                 onClick={() => onOpenChange(false)}
                 className="cursor-pointer h-9 px-4 text-xs shadow-2xs"
-                disabled={isSaving}
+                disabled={isBusy}
               >
                 {t("cancel")}
               </Button>
               <Button
                 type="submit"
                 size="sm"
-                disabled={isSaving}
+                disabled={isBusy}
                 className="cursor-pointer h-9 px-4 text-xs font-medium shadow-2xs"
               >
                 {isSaving ? (

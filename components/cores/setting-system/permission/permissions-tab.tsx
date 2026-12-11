@@ -16,7 +16,7 @@ import {
 import { canEditTargetRole, isSuperAdminRole } from "@/lib/role-hierarchy"
 import { KeycloakRoleItem, MenuData } from "@/types/menu-settings"
 import {
-  getDataMenuAction,
+  getDataMenuDetailedAction,
   getKeycloakRolesAction,
   settingMenuAction,
 } from "@/app/actions/menu-settings"
@@ -178,8 +178,11 @@ export function PermissionsClient({
       toggleSeqRef.current.set(rowKey, seq)
 
       const latestItem = dataRef.current.find((d) => d.menu_id === item.menu_id) ?? item
-      const previousFieldValue = latestItem[field as keyof MenuData]
-      const updatedItem: MenuData = { ...latestItem, [field]: value }
+      const previousItem: MenuData = { ...latestItem }
+      const updatedItem: MenuData =
+        field === "readable" && value === "0"
+          ? { ...latestItem, readable: "0", writable: "0", control: "0" }
+          : { ...latestItem, [field]: value }
 
       // Optimistic UI update: reflect toggle immediately
       const nextOptimisticData = dataRef.current.map((d) =>
@@ -194,7 +197,7 @@ export function PermissionsClient({
         const cachedRoleData = menuCacheRef.current.get(targetRole)
         if (cachedRoleData) {
           const rolledBack = cachedRoleData.map((d) =>
-            d.menu_id === item.menu_id ? { ...d, [field]: previousFieldValue } : d
+            d.menu_id === item.menu_id ? previousItem : d
           )
           menuCacheRef.current.set(targetRole, rolledBack)
           if (selectedRoleRef.current === targetRole) {
@@ -227,7 +230,9 @@ export function PermissionsClient({
           toast.error(t("higherRoleReadOnly"), { id: "menu-setting-toast" })
         } else {
           rollbackToggle()
-          toast.error(t("saveError"), { id: "menu-setting-toast" })
+          toast.error(result?.message ? `${t("saveError")}: ${result.message}` : t("saveError"), {
+            id: "menu-setting-toast",
+          })
         }
       } catch (error) {
         console.error("Toggle error", error)
@@ -241,17 +246,17 @@ export function PermissionsClient({
   // Columns
   const columns = usePermissionsColumns(handleToggle, canEditSelectedRole)
 
+  // Reset client cache whenever server-provided initial data refreshes (e.g. project switch)
+  React.useEffect(() => {
+    menuCacheRef.current.clear()
+    if (initialSelectedRole && initialFilteredMenuData.length > 0) {
+      menuCacheRef.current.set(initialSelectedRole, initialFilteredMenuData)
+    }
+  }, [initialSelectedRole, initialFilteredMenuData])
+
   // Fetch Data (uses SSR initial data & client cache per roleId to minimize API calls)
   React.useEffect(() => {
     if (!selectedRole) return
-
-    if (
-      selectedRole === initialSelectedRole &&
-      initialFilteredMenuData.length > 0 &&
-      !menuCacheRef.current.has(selectedRole)
-    ) {
-      menuCacheRef.current.set(selectedRole, initialFilteredMenuData)
-    }
 
     const cached = menuCacheRef.current.get(selectedRole)
     if (cached) {
@@ -264,16 +269,24 @@ export function PermissionsClient({
     const fetchData = async () => {
       setLoading(true)
       try {
-        const result = await getDataMenuAction(selectedRole)
+        const res = await getDataMenuDetailedAction(selectedRole)
         if (fetchRequestIdRef.current !== requestId) return
-        const filtered = filterExcludedMenus(result)
-        if (filtered.length > 0) {
-          menuCacheRef.current.set(selectedRole, filtered)
+        if (res.success) {
+          const filtered = filterExcludedMenus(res.data)
+          if (filtered.length > 0) {
+            menuCacheRef.current.set(selectedRole, filtered)
+          }
+          setData(filtered)
+        } else {
+          setData([])
+          toast.error(
+            res.message ? `${fetchErrorTextRef.current}: ${res.message}` : fetchErrorTextRef.current
+          )
         }
-        setData(filtered)
       } catch (error) {
         if (fetchRequestIdRef.current !== requestId) return
         console.error("Failed to fetch menu data", error)
+        setData([])
         toast.error(fetchErrorTextRef.current)
       } finally {
         if (fetchRequestIdRef.current === requestId) {
@@ -373,7 +386,13 @@ export function PermissionsClient({
 
       {/* Table Section */}
       <div className="flex-1 flex flex-col min-h-0">
-        <DataTable key={selectedRole} columns={columns} data={filteredData} loading={loading} />
+        <DataTable
+          key={selectedRole}
+          columns={columns}
+          data={filteredData}
+          loading={loading}
+          resetKey={searchQuery}
+        />
       </div>
     </div>
   )

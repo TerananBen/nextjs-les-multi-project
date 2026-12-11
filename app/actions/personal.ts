@@ -341,10 +341,10 @@ export async function savePersonal(
     try {
       if (data.actionData === "ADD") {
         const payload: Record<string, unknown> = {
-          username: data.personal_username,
-          firstName: data.personal_firstname,
-          lastName: data.personal_lastname,
-          email: data.personal_email || data.email || "",
+          username: data.personal_username.trim(),
+          firstName: data.personal_firstname.trim(),
+          lastName: data.personal_lastname.trim(),
+          email: (data.personal_email || data.email || "").trim(),
           password: data.personal_password || "",
           enabled: true,
         }
@@ -399,22 +399,35 @@ export async function savePersonal(
           payload.project = projectMap
         }
 
-        const nestRes = await fetchNestJs<{ success?: boolean; id?: string }>("/api/users", {
+        const nestRes = await fetchNestJsDetailed<{
+          success?: boolean
+          id?: string
+          message?: string
+        }>("/api/users", {
           method: "POST",
           body: JSON.stringify(payload),
           skipProject: true,
         })
-        if (nestRes && nestRes.success) {
+        if (nestRes.ok && nestRes.data?.success !== false) {
           try {
             revalidatePath("/[locale]/setting-system/personal", "page")
           } catch {}
           return { result: true, message: "User created successfully" }
         }
+        if (isKeycloakSession(token)) {
+          return {
+            result: false,
+            message:
+              nestRes.data?.message ||
+              nestRes.message ||
+              (nestRes.status ? `HTTP ${nestRes.status}` : "NestJS service error or unavailable"),
+          }
+        }
       } else {
         const payload: Record<string, unknown> = {
-          firstName: data.personal_firstname,
-          lastName: data.personal_lastname,
-          email: data.personal_email || data.email || "",
+          firstName: data.personal_firstname.trim(),
+          lastName: data.personal_lastname.trim(),
+          email: (data.personal_email || data.email || "").trim(),
           password: data.personal_password || undefined,
         }
 
@@ -469,7 +482,7 @@ export async function savePersonal(
         }
 
         const targetId = data.personal_id || ""
-        const nestRes = await fetchNestJs<{ success?: boolean }>(
+        const nestRes = await fetchNestJsDetailed<{ success?: boolean; message?: string }>(
           `/api/users/${encodeURIComponent(targetId)}`,
           {
             method: "PUT",
@@ -477,11 +490,20 @@ export async function savePersonal(
             skipProject: true,
           }
         )
-        if (nestRes && nestRes.success) {
+        if (nestRes.ok && nestRes.data?.success !== false) {
           try {
             revalidatePath("/[locale]/setting-system/personal", "page")
           } catch {}
           return { result: true, message: "User updated successfully" }
+        }
+        if (isKeycloakSession(token)) {
+          return {
+            result: false,
+            message:
+              nestRes.data?.message ||
+              nestRes.message ||
+              (nestRes.status ? `HTTP ${nestRes.status}` : "NestJS service error or unavailable"),
+          }
         }
       }
     } catch (error) {
@@ -521,15 +543,27 @@ export async function setPersonalUsable(
   // 1. Update in NestJS (Keycloak)
   if (token) {
     try {
-      const nestRes = await fetchNestJs<{ success?: boolean }>(
+      const nestRes = await fetchNestJsDetailed<{ success?: boolean; message?: string }>(
         `/api/users/${encodeURIComponent(personal_id)}/status`,
         {
           method: "PATCH",
           body: JSON.stringify({ enabled: status === "Y" }),
         }
       )
-      if (nestRes && nestRes.success) {
+      if (nestRes.ok && nestRes.data?.success !== false) {
+        try {
+          revalidatePath("/[locale]/setting-system/personal", "page")
+        } catch {}
         return { result: true }
+      }
+      if (isKeycloakSession(token)) {
+        return {
+          result: false,
+          message:
+            nestRes.data?.message ||
+            nestRes.message ||
+            (nestRes.status ? `HTTP ${nestRes.status}` : "NestJS service error or unavailable"),
+        }
       }
     } catch (error) {
       console.error("Error setting personal status in NestJS:", error)
@@ -567,14 +601,26 @@ export async function deletePersonal(
   // 1. Delete in NestJS (Keycloak)
   if (token) {
     try {
-      const nestRes = await fetchNestJs<{ success?: boolean }>(
+      const nestRes = await fetchNestJsDetailed<{ success?: boolean; message?: string }>(
         `/api/users/${encodeURIComponent(personal_id)}`,
         {
           method: "DELETE",
         }
       )
-      if (nestRes && nestRes.success) {
+      if (nestRes.ok && nestRes.data?.success !== false) {
+        try {
+          revalidatePath("/[locale]/setting-system/personal", "page")
+        } catch {}
         return { result: true }
+      }
+      if (isKeycloakSession(token)) {
+        return {
+          result: false,
+          message:
+            nestRes.data?.message ||
+            nestRes.message ||
+            (nestRes.status ? `HTTP ${nestRes.status}` : "NestJS service error or unavailable"),
+        }
       }
     } catch (error) {
       console.error("Error deleting user in NestJS:", error)

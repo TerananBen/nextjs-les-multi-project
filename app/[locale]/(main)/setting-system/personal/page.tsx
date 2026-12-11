@@ -112,6 +112,8 @@ export default async function PersonalPage() {
         projects={projectList}
         isSuperAdmin={isSuperAdmin}
         currentProjectId={currentProjectId}
+        currentUserId={currentUser?.userId}
+        currentUsername={currentUser?.userName}
       />
     </div>
   )

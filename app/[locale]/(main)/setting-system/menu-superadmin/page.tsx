@@ -4,6 +4,10 @@ import { getCurrentUser } from "@/app/actions/auth"
 import { getProjectsList } from "@/app/actions/project-management"
 import { getPipelineSchedules, getPipelineProjects } from "@/app/actions/pipeline-schedule"
 import { getApiMenuSettingsAction } from "@/app/actions/api-settings"
+import {
+  getAdminAlertTemplatesAction,
+  getAdminDailyAlertsAction,
+} from "@/app/actions/daily-alerts-admin"
 import { getActiveProjectCode } from "@/lib/project"
 import { MenuSuperadminClient } from "@/components/cores/setting-system/menu-superadmin/client"
 
@@ -29,11 +33,20 @@ export default async function MenuSuperadminPage() {
   }
 
   const activeProject = await getActiveProjectCode()
-  const [projects, initialSchedules, initialPipelineProjects, apiSettings] = await Promise.all([
+  const [
+    projects,
+    initialSchedules,
+    initialPipelineProjects,
+    apiSettings,
+    initialAdminAlerts,
+    initialAlertTemplates,
+  ] = await Promise.all([
     getProjectsList(),
     getPipelineSchedules(),
     getPipelineProjects("ALL"),
     getApiMenuSettingsAction(activeProject),
+    getAdminDailyAlertsAction(),
+    getAdminAlertTemplatesAction(),
   ])
 
   const schedulesWithProjects = initialSchedules.map((s) => ({
@@ -48,6 +61,8 @@ export default async function MenuSuperadminPage() {
         initialPipelineProjects={initialPipelineProjects}
         projects={projects}
         initialApiSettings={apiSettings}
+        initialAdminAlerts={initialAdminAlerts}
+        initialAlertTemplates={initialAlertTemplates}
         initialProjectId={activeProject}
         isSuperAdmin={isSuperAdmin}
       />

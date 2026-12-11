@@ -9,13 +9,20 @@ import {
   MenuData,
   SettingMenuResponse,
 } from "@/types/menu-settings"
-import { fetchNestJs } from "@/lib/nestjs"
+import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
 import { getAuthToken } from "@/lib/auth-cookies"
 import { getActiveProjectCode } from "@/lib/project"
 import { canEditTargetRole, isSuperAdminRole } from "@/lib/role-hierarchy"
 import { getCurrentUser } from "@/app/actions/auth"
+import { decodeJwtPayload, isKeycloakConfigured } from "@/lib/keycloak"
 import { DEFAULT_PROJECT } from "@/config/projects"
 import { DEFAULT_SYSTEM_MENUS } from "@/config/menus"
+
+const isKeycloakSession = (token?: string): boolean => {
+  if (!token) return false
+  const payload = decodeJwtPayload(token)
+  return Boolean(payload?.sub) || isKeycloakConfigured()
+}
 
 interface NestMatrixMenu {
   menu_id: string
@@ -141,7 +148,11 @@ export async function getRealmRolesAction(): Promise<KeycloakRoleItem[]> {
   return pending
 }
 
-export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
+export async function getDataMenuDetailedAction(roleId: string): Promise<{
+  success: boolean
+  data: MenuData[]
+  message?: string
+}> {
   const cookieStore = await cookies()
   const token = await getAuthToken(cookieStore)
   const targetRoleId = roleId
@@ -152,12 +163,22 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
   // 1. Fetch from Backend Service if Keycloak JWT is present
   if (token) {
     try {
-      const nestData = await fetchNestJs<NestMatrixResponse | MenuData[] | GetMenuResponse>(
+      const nestRes = await fetchNestJsDetailed<NestMatrixResponse | MenuData[] | GetMenuResponse>(
         `/api/permissions/matrix/${encodeURIComponent(targetRoleId)}`,
         {
           headers: activeProjectId ? { "X-Project-Name": activeProjectId } : undefined,
         }
       )
+
+      if (!nestRes.ok) {
+        return {
+          success: false,
+          data: [],
+          message: nestRes.message || `HTTP ${nestRes.status}`,
+        }
+      }
+
+      const nestData = nestRes.data
       if (nestData) {
         if (Array.isArray(nestData)) {
           menuList = nestData
@@ -178,13 +199,16 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
       }
     } catch (error) {
       console.error("Error fetching menu matrix from Backend:", error)
+      return { success: false, data: [] }
     }
+  } else {
+    return { success: false, data: [], message: "Unauthorized" }
   }
 
-  // 2. Fallback to default list if completely empty
+  // 2. Fallback to default list only when Backend responded OK with an empty list (new/unconfigured role)
   if (menuList.length === 0) {
     menuList = DEFAULT_MENU_LIST.map((item) => {
-      const memKey = `${roleId}_${item.menu_name}`
+      const memKey = `${activeProjectId}_${roleId}_${item.menu_name}`
       const saved = inMemoryMenuPermissions.get(memKey)
       return {
         ...item,
@@ -197,7 +221,7 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
     })
   }
 
-  // 4. Ensure system_api_setting exists in menuList (placed right after system_menu_permission)
+  // 3. Ensure system_api_setting exists in menuList (placed right after system_menu_permission)
   const hasApiSetting = menuList.some(
     (m) => m.menu_name === "system_api_setting" || m.menu_name === "V_SettingApi"
   )
@@ -206,7 +230,7 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
     const isLegacyFormat = menuList.some((m) => m.menu_name?.startsWith("V_"))
     const targetMenuName = isLegacyFormat ? "V_SettingApi" : "system_api_setting"
 
-    const memKey = `${roleId}_${targetMenuName}`
+    const memKey = `${activeProjectId}_${roleId}_${targetMenuName}`
     const savedPerms = inMemoryMenuPermissions.get(memKey) || {
       readable: "1",
       writable: "1",
@@ -252,7 +276,12 @@ export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
     })
   }
 
-  return menuList
+  return { success: true, data: menuList }
+}
+
+export async function getDataMenuAction(roleId: string): Promise<MenuData[]> {
+  const res = await getDataMenuDetailedAction(roleId)
+  return res.data
 }
 
 export async function settingMenuAction(
@@ -301,27 +330,28 @@ export async function settingMenuAction(
     !isActorSuperAdmin &&
     normalizedUserRoles.some((userRole) => targetIdentifiers.includes(userRole))
 
-  // Persist in memory for instant feedback and reliability
-  try {
-    const parsed = JSON.parse(jsonValue)
-    if (Array.isArray(parsed)) {
-      for (const item of parsed) {
-        if (item.menu_id === "13" || item.menu_id === "system_api_setting") {
-          inMemoryMenuPermissions.set(`${activeProjectId}_${roleId}_system_api_setting`, {
-            readable: String(item.readable ?? "1"),
-            writable: String(item.writable ?? "1"),
-            control: String(item.control ?? "1"),
-          })
-          inMemoryMenuPermissions.set(`${activeProjectId}_${roleId}_V_SettingApi`, {
-            readable: String(item.readable ?? "1"),
-            writable: String(item.writable ?? "1"),
-            control: String(item.control ?? "1"),
-          })
+  const updateInMemoryCache = () => {
+    try {
+      const parsed = JSON.parse(jsonValue)
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item.menu_id === "13" || item.menu_id === "system_api_setting") {
+            inMemoryMenuPermissions.set(`${activeProjectId}_${roleId}_system_api_setting`, {
+              readable: String(item.readable ?? "1"),
+              writable: String(item.writable ?? "1"),
+              control: String(item.control ?? "1"),
+            })
+            inMemoryMenuPermissions.set(`${activeProjectId}_${roleId}_V_SettingApi`, {
+              readable: String(item.readable ?? "1"),
+              writable: String(item.writable ?? "1"),
+              control: String(item.control ?? "1"),
+            })
+          }
         }
       }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
   // 1. Update in NestJS Backend Service if Keycloak JWT is present
@@ -339,44 +369,66 @@ export async function settingMenuAction(
         permissions,
       }
 
-      const nestResult = await fetchNestJs<{ result?: boolean; success?: boolean }>(
-        "/api/permissions/matrix",
-        {
-          method: "PUT",
-          headers: activeProjectId ? { "X-Project-Name": activeProjectId } : undefined,
-          body: JSON.stringify(payload),
-        }
-      )
+      const nestRes = await fetchNestJsDetailed<{
+        result?: boolean
+        success?: boolean
+        message?: string
+      }>("/api/permissions/matrix", {
+        method: "PUT",
+        headers: activeProjectId ? { "X-Project-Name": activeProjectId } : undefined,
+        body: JSON.stringify(payload),
+      })
 
-      if (nestResult) {
-        const isSuccess = Boolean(nestResult.result || nestResult.success)
-        if (isSuccess) {
-          await invalidateAuthorizedMenuCache()
-        }
-        if (isSuccess && isEditingOwnRole) {
-          try {
+      if (nestRes.ok && nestRes.data?.result !== false && nestRes.data?.success !== false) {
+        updateInMemoryCache()
+        await invalidateAuthorizedMenuCache()
+        try {
+          revalidatePath("/[locale]/setting-system/permission", "page")
+          if (isEditingOwnRole) {
             revalidatePath("/", "layout")
-          } catch {}
-        }
+          }
+        } catch {}
         return {
-          result: isSuccess,
+          result: true,
           apiName: "NestJS /api/permissions/matrix",
           dateTime: new Date().toISOString(),
-          dataReturn: isSuccess,
+          dataReturn: true,
+        }
+      }
+
+      if (isKeycloakSession(token)) {
+        return {
+          result: false,
+          apiName: "NestJS /api/permissions/matrix",
+          dateTime: new Date().toISOString(),
+          dataReturn: false,
+          message:
+            nestRes.data?.message ||
+            nestRes.message ||
+            (nestRes.status ? `HTTP ${nestRes.status}` : undefined),
         }
       }
     } catch (error) {
       console.error("Error updating permissions in NestJS:", error)
+      if (isKeycloakSession(token)) {
+        return {
+          result: false,
+          apiName: "NestJS /api/permissions/matrix",
+          dateTime: new Date().toISOString(),
+          dataReturn: false,
+        }
+      }
     }
   }
 
-  // 2. Fallback to legacy API
+  // 2. Fallback to legacy API (non-Keycloak sessions only)
   if (!API_URL || !token) {
     return {
-      result: true,
-      apiName: "Local Session",
+      result: false,
+      apiName: "Legacy API",
       dateTime: new Date().toISOString(),
-      dataReturn: true,
+      dataReturn: false,
+      message: "Unauthorized",
     }
   }
 
@@ -398,22 +450,27 @@ export async function settingMenuAction(
     if (!response.ok) {
       console.error(`API error: ${response.status} ${response.statusText}`)
       return {
-        result: true,
-        apiName: "Local Session Fallback",
+        result: false,
+        apiName: "Legacy API",
         dateTime: new Date().toISOString(),
-        dataReturn: true,
+        dataReturn: false,
+        message: `HTTP ${response.status}`,
       }
     }
 
     const data: SettingMenuResponse = await response.json()
+    if (data?.result) {
+      updateInMemoryCache()
+      await invalidateAuthorizedMenuCache()
+    }
     return data
   } catch (error) {
     console.error("Error setting menu:", error)
     return {
-      result: true,
-      apiName: "Local Session Fallback",
+      result: false,
+      apiName: "Legacy API",
       dateTime: new Date().toISOString(),
-      dataReturn: true,
+      dataReturn: false,
     }
   }
 }

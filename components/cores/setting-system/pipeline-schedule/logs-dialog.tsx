@@ -37,9 +37,10 @@ import {
   XCircle,
   Minus,
 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { getPipelineLogs } from "@/app/actions/pipeline-schedule"
+import { getPipelineLogsDetailed } from "@/app/actions/pipeline-schedule"
 import type { PipelineLogItem } from "@/types/pipeline-schedule"
 import type { ProjectConfig } from "@/config/projects/types"
 
@@ -51,6 +52,7 @@ interface PipelineLogsDialogProps {
 
 export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLogsDialogProps) {
   const t = useTranslations("PipelineSchedule.logsDialog")
+  const locale = useLocale()
   const [logs, setLogs] = React.useState<PipelineLogItem[]>([])
   const [isLoading, setIsLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -59,19 +61,32 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
   const [limit, setLimit] = React.useState<number>(50)
   const [pageIndex, setPageIndex] = React.useState(0)
   const [pageSize, setPageSize] = React.useState(10)
+  const requestIdRef = React.useRef(0)
 
   const fetchLogs = React.useCallback(async () => {
+    const reqId = ++requestIdRef.current
     setIsLoading(true)
     try {
       const projName = projectFilter === "ALL" ? undefined : projectFilter
-      const data = await getPipelineLogs(projName, limit)
-      setLogs(data)
+      const res = await getPipelineLogsDetailed(projName, limit)
+      if (reqId !== requestIdRef.current) return
+      if (res.success) {
+        setLogs(res.logs)
+      } else {
+        setLogs([])
+        toast.error(res.message ? `${t("loadError")}: ${res.message}` : t("loadError"))
+      }
     } catch (error) {
+      if (reqId !== requestIdRef.current) return
       console.error("Failed to fetch pipeline logs:", error)
+      setLogs([])
+      toast.error(t("loadError"))
     } finally {
-      setIsLoading(false)
+      if (reqId === requestIdRef.current) {
+        setIsLoading(false)
+      }
     }
-  }, [projectFilter, limit])
+  }, [projectFilter, limit, t])
 
   React.useEffect(() => {
     if (open) {
@@ -142,7 +157,7 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
               ? t("skipped")
               : status
 
-    const countText = typeof count === "number" ? `${count.toLocaleString()} ms` : null
+    const countText = typeof count === "number" ? count.toLocaleString() : null
 
     return (
       <div className="flex items-center justify-center">
@@ -192,13 +207,14 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
     try {
       const d = new Date(dateStr)
       if (isNaN(d.getTime())) return dateStr
-      return d.toLocaleString("th-TH", {
+      return d.toLocaleString(locale === "th" ? "th-TH" : "en-US", {
         day: "2-digit",
         month: "short",
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
+        hour12: false,
       })
     } catch {
       return dateStr
@@ -272,13 +288,13 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
                 setPageIndex(0)
               }}
             >
-              <SelectTrigger className="h-9 w-[110px] text-xs cursor-pointer">
-                <SelectValue placeholder={`Limit: ${limit}`} />
+              <SelectTrigger className="h-9 w-[120px] text-xs cursor-pointer">
+                <SelectValue placeholder={`${t("limit")} ${limit}`} />
               </SelectTrigger>
               <SelectContent>
                 {[20, 50, 100, 200, 500].map((l) => (
                   <SelectItem key={l} value={String(l)} className="cursor-pointer text-xs">
-                    Limit: {l}
+                    {t("limit")} {l}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -317,7 +333,7 @@ export function PipelineLogsDialog({ open, onOpenChange, projects }: PipelineLog
                     <TableCell colSpan={9} className="h-48 text-center text-muted-foreground">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                        <p className="text-xs">{t("description")}...</p>
+                        <p className="text-xs">{t("loading")}</p>
                       </div>
                     </TableCell>
                   </TableRow>

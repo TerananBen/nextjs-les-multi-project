@@ -8,7 +8,7 @@ import {
   resolveProjectUuid,
 } from "@/config/projects"
 import type { ProjectConfig, ColorPreset, ProjectType } from "@/config/projects"
-import { fetchNestJs, fetchNestJsDetailed } from "@/lib/nestjs"
+import { fetchNestJsDetailed } from "@/lib/nestjs"
 import { fetchDbProjects, invalidateProjectsCache } from "@/lib/project"
 
 export async function getProjectsList(forceRefresh = false): Promise<ProjectConfig[]> {
@@ -29,7 +29,7 @@ export async function checkProjectId(id: string): Promise<{ result: boolean; exi
   if (DEFAULT_PROJECT && cleanId === DEFAULT_PROJECT.toLowerCase()) {
     return { result: true, exists: true }
   }
-  const projects = await getProjectsList()
+  const projects = await getProjectsList(true)
   const exists = projects.some(
     (p) => p.id.toLowerCase() === cleanId || p.code?.toLowerCase() === cleanId
   )
@@ -51,7 +51,7 @@ export interface SaveProjectPayload {
 
 export async function saveProject(
   payload: SaveProjectPayload
-): Promise<{ result: boolean; message?: string }> {
+): Promise<{ result: boolean; message?: string; project?: ProjectConfig }> {
   const enteredId = payload.id && payload.id.trim() ? payload.id.trim().toLowerCase() : ""
   const isEnteredUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(enteredId)
@@ -114,50 +114,57 @@ export async function saveProject(
       enableLoginOtp,
     }
 
-    let nestRes: { result?: boolean; success?: boolean; id?: string } | null = null
-    if (payload.actionData === "ADD") {
-      nestRes = await fetchNestJs<{ result?: boolean; success?: boolean; id?: string }>(
-        "/api/projects",
-        {
-          method: "POST",
-          body: JSON.stringify(body),
-          skipProject: true,
-        }
-      )
-    } else {
-      const targetId = resolveProjectUuid(id) || id
-      nestRes = await fetchNestJs<{ result?: boolean; success?: boolean; id?: string }>(
-        `/api/projects/${encodeURIComponent(targetId)}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(body),
-          skipProject: true,
-        }
-      )
-    }
+    const endpoint =
+      payload.actionData === "ADD"
+        ? "/api/projects"
+        : `/api/projects/${encodeURIComponent(resolveProjectUuid(id) || id)}`
 
-    if (nestRes) {
-      const finalId = (nestRes as { id?: string }).id || id
-      const finalConfig = { ...config, id: finalId, uuid: finalId, code }
-      registerProject(finalConfig)
-      invalidateProjectsCache()
+    const res = await fetchNestJsDetailed<{
+      result?: boolean
+      success?: boolean
+      id?: string
+      message?: string
+      data?: { id?: string }
+    }>(endpoint, {
+      method: payload.actionData === "ADD" ? "POST" : "PUT",
+      body: JSON.stringify(body),
+      skipProject: true,
+    })
 
-      // Auto-initialize default API settings (version 1) for newly added project
-      if (payload.actionData === "ADD") {
-        try {
-          const { saveAllApiMenuSettingsAction } = await import("@/app/actions/api-settings")
-          const { DEFAULT_SYSTEM_MENUS } = await import("@/config/menus")
-          await saveAllApiMenuSettingsAction(
-            DEFAULT_SYSTEM_MENUS.map((m) => ({ menu_id: m.menu_id, api_version: 1 })),
-            code || finalId
-          )
-        } catch (seedErr) {
-          console.warn("[Project Management] Auto-seed API settings warning:", seedErr)
-        }
+    if (!res.ok) {
+      return {
+        result: false,
+        message: res.message || `HTTP ${res.status}`,
       }
-
-      return { result: true }
     }
+
+    if (res.data && (res.data.result === false || res.data.success === false)) {
+      return {
+        result: false,
+        message: res.data.message || "Failed to save project to backend",
+      }
+    }
+
+    const finalId = res.data?.id || res.data?.data?.id || id
+    const finalConfig: ProjectConfig = { ...config, id: finalId, uuid: finalId, code }
+    registerProject(finalConfig)
+    invalidateProjectsCache()
+
+    // Auto-initialize default API settings (version 1) for newly added project
+    if (payload.actionData === "ADD") {
+      try {
+        const { saveAllApiMenuSettingsAction } = await import("@/app/actions/api-settings")
+        const { DEFAULT_SYSTEM_MENUS } = await import("@/config/menus")
+        await saveAllApiMenuSettingsAction(
+          DEFAULT_SYSTEM_MENUS.map((m) => ({ menu_id: m.menu_id, api_version: 1 })),
+          code || finalId
+        )
+      } catch (seedErr) {
+        console.warn("[Project Management] Auto-seed API settings warning:", seedErr)
+      }
+    }
+
+    return { result: true, project: finalConfig }
   } catch (e) {
     console.error("Failed to save project to backend:", e)
     return {
@@ -165,8 +172,6 @@ export async function saveProject(
       message: e instanceof Error ? e.message : "Failed to save project to backend",
     }
   }
-
-  return { result: false, message: "Failed to save project to backend" }
 }
 
 export async function deleteProject(id: string): Promise<{ result: boolean; message?: string }> {
@@ -178,19 +183,33 @@ export async function deleteProject(id: string): Promise<{ result: boolean; mess
   // Delete via Backend API
   try {
     const targetId = resolveProjectUuid(cleanId) || cleanId
-    const nestRes = await fetchNestJs<{ result?: boolean; success?: boolean }>(
-      `/api/projects/${encodeURIComponent(targetId)}`,
-      {
-        method: "DELETE",
-        skipProject: true,
+    const res = await fetchNestJsDetailed<{
+      result?: boolean
+      success?: boolean
+      message?: string
+    }>(`/api/projects/${encodeURIComponent(targetId)}`, {
+      method: "DELETE",
+      skipProject: true,
+    })
+
+    if (!res.ok) {
+      return {
+        result: false,
+        message: res.message || `HTTP ${res.status}`,
       }
-    )
-    if (nestRes) {
-      unregisterProject(cleanId)
-      unregisterProject(targetId)
-      invalidateProjectsCache()
-      return { result: true }
     }
+
+    if (res.data && (res.data.result === false || res.data.success === false)) {
+      return {
+        result: false,
+        message: res.data.message || "Failed to delete project from backend",
+      }
+    }
+
+    unregisterProject(cleanId)
+    unregisterProject(targetId)
+    invalidateProjectsCache()
+    return { result: true }
   } catch (e) {
     console.error("Failed to delete project from backend:", e)
     return {
@@ -198,8 +217,6 @@ export async function deleteProject(id: string): Promise<{ result: boolean; mess
       message: e instanceof Error ? e.message : "Failed to delete project from backend",
     }
   }
-
-  return { result: false, message: "Failed to delete project from backend" }
 }
 
 interface UploadAssetApiResponse {

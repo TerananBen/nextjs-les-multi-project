@@ -110,7 +110,7 @@ export function DataTable<TData, TValue>({
                 >
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                    <p className="text-sm">กำลังโหลดข้อมูล...</p>
+                    <p className="text-sm">{t("loading")}</p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -198,7 +198,7 @@ export function DataTable<TData, TValue>({
 
           <div className="flex items-center gap-1">
             {(() => {
-              const pageCount = table.getPageCount()
+              const pageCount = table.getPageCount() || 1
               const current = pagination.pageIndex
               const maxVisible = 5
 

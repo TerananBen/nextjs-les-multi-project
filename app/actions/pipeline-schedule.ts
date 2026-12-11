@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { fetchLesApi } from "@/lib/les-api"
+import { fetchLesApi, fetchLesApiDetailed, type LesApiDetailedResult } from "@/lib/les-api"
 import type {
   DashboardPipelineItem,
   PipelineProjectItem,
@@ -15,7 +15,29 @@ interface ApiResult<T = unknown> {
   data?: T
 }
 
+interface MutationApiBody {
+  result?: boolean
+  success?: boolean
+  message?: string
+}
+
+const parseMutationResponse = (res: LesApiDetailedResult<MutationApiBody>): ApiResult => {
+  if (!res.ok) {
+    return { success: false, message: `HTTP ${res.status}` }
+  }
+  if (res.data && (res.data.result === false || res.data.success === false)) {
+    return { success: false, message: res.data.message }
+  }
+  return { success: true, message: res.data?.message }
+}
+
 const toUpperProjectCode = (value?: string): string => (value || "").trim().toUpperCase()
+
+const toOptionalNumber = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === "") return undefined
+  const num = Number(value)
+  return Number.isFinite(num) ? num : undefined
+}
 
 interface RawScheduleResponse {
   id?: number | string
@@ -74,6 +96,18 @@ interface RawProjectResponse {
   last_run_at?: string
   lastRunStatus?: string
   last_run_status?: string
+  retentionDays?: number | string
+  retention_days?: number | string
+  wattOver?: number | string
+  watt_over?: number | string
+  wattLess?: number | string
+  watt_less?: number | string
+  voltOver?: number | string
+  volt_over?: number | string
+  voltLess?: number | string
+  volt_less?: number | string
+  timeZoneId?: string
+  time_zone_id?: string
   [key: string]: unknown
 }
 
@@ -187,6 +221,12 @@ export async function getPipelineProjects(projectName?: string): Promise<Pipelin
       const createdAt = p.createdAt || p.created_at
       const lastRunAt = p.lastRunAt || p.last_run_at
       const lastRunStatus = p.lastRunStatus || p.last_run_status
+      const retentionDays = toOptionalNumber(p.retentionDays ?? p.retention_days)
+      const wattOver = toOptionalNumber(p.wattOver ?? p.watt_over)
+      const wattLess = toOptionalNumber(p.wattLess ?? p.watt_less)
+      const voltOver = toOptionalNumber(p.voltOver ?? p.volt_over)
+      const voltLess = toOptionalNumber(p.voltLess ?? p.volt_less)
+      const timeZoneId = p.timeZoneId || p.time_zone_id
 
       return {
         id,
@@ -203,6 +243,12 @@ export async function getPipelineProjects(projectName?: string): Promise<Pipelin
         usable,
         isActive,
         isEnabled: isActive,
+        retentionDays,
+        wattOver,
+        wattLess,
+        voltOver,
+        voltLess,
+        timeZoneId,
       }
     })
   } catch (error) {
@@ -216,16 +262,15 @@ export async function getPipelineProjects(projectName?: string): Promise<Pipelin
  */
 export async function togglePipelineSchedule(id: string): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/${id}/toggle`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/${encodeURIComponent(id)}/toggle`,
       { method: "PATCH" }
     )
-
-    revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+    const parsed = parseMutationResponse(res)
+    if (parsed.success) {
+      revalidatePath("/setting-system/menu-superadmin")
     }
+    return parsed
   } catch (error) {
     console.error("Error toggling pipeline schedule status:", error)
     return { success: false, message: "Failed to toggle schedule status" }
@@ -237,16 +282,15 @@ export async function togglePipelineSchedule(id: string): Promise<ApiResult> {
  */
 export async function togglePipelineProjectStatus(id: string): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/projects/${id}/toggle`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/projects/${encodeURIComponent(id)}/toggle`,
       { method: "PATCH" }
     )
-
-    revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+    const parsed = parseMutationResponse(res)
+    if (parsed.success) {
+      revalidatePath("/setting-system/menu-superadmin")
     }
+    return parsed
   } catch (error) {
     console.error("Error toggling pipeline project status:", error)
     return { success: false, message: "Failed to toggle project status" }
@@ -262,7 +306,7 @@ export async function savePipelineSchedule(
   try {
     const isEdit = Boolean(payload.id)
     const endpoint = isEdit
-      ? `/api/schedule/dashboard-pipelines/${payload.id}`
+      ? `/api/schedule/dashboard-pipelines/${encodeURIComponent(String(payload.id))}`
       : "/api/schedule/dashboard-pipelines"
     const method = isEdit ? "PUT" : "POST"
 
@@ -279,7 +323,7 @@ export async function savePipelineSchedule(
       dailyTimes: payload.dailyTimes || "01:00",
       staggerDelaySeconds: Number(payload.staggerDelaySeconds) || 0,
       jobType: payload.jobType || "DashboardPipeline",
-      timeZoneId: "SE Asia Standard Time",
+      timeZoneId: payload.timeZoneId || "SE Asia Standard Time",
       maxConcurrentProjects: maxConcurrentProjects,
       isEnabled: payload.isEnabled ?? true,
     }
@@ -288,15 +332,18 @@ export async function savePipelineSchedule(
       scheduleBody.id = !isNaN(Number(payload.id)) ? Number(payload.id) : payload.id
     }
 
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      endpoint,
-      {
-        method,
-        body: JSON.stringify(scheduleBody),
-      }
-    )
+    const scheduleRes = await fetchLesApiDetailed<MutationApiBody>(endpoint, {
+      method,
+      body: JSON.stringify(scheduleBody),
+    })
+
+    const parsedSchedule = parseMutationResponse(scheduleRes)
+    if (!parsedSchedule.success) {
+      return parsedSchedule
+    }
 
     // Save newly added or updated projects
+    const failedProjects: string[] = []
     if (payload.projects && payload.projects.length > 0) {
       const existingPipelineProjects = await getPipelineProjects()
 
@@ -322,56 +369,65 @@ export async function savePipelineSchedule(
               ? String(matchedExisting.id)
               : null
 
+        const resolvedRetentionDays = matchedExisting?.retentionDays ?? proj.retentionDays ?? 3
+        const resolvedWattOver = matchedExisting?.wattOver ?? proj.wattOver ?? 300
+        const resolvedWattLess = matchedExisting?.wattLess ?? proj.wattLess ?? 10
+        const resolvedVoltOver = matchedExisting?.voltOver ?? proj.voltOver ?? 260
+        const resolvedVoltLess = matchedExisting?.voltLess ?? proj.voltLess ?? 180
+        const resolvedTimeZoneId =
+          matchedExisting?.timeZoneId || proj.timeZoneId || "SE Asia Standard Time"
+
         const projectBody: Record<string, unknown> = proj.hasCustomTime
           ? {
               projectName: projCode,
               displayName: projDisplayName,
               isEnabled: proj.isEnabled ?? true,
               startTime: proj.startTime || proj.dailyTimes || payload.dailyTimes || "01:00",
-              timeZoneId: "SE Asia Standard Time",
-              wattOver: 300,
-              wattLess: 10,
-              voltOver: 260,
-              voltLess: 180,
+              timeZoneId: resolvedTimeZoneId,
+              retentionDays: resolvedRetentionDays,
+              wattOver: resolvedWattOver,
+              wattLess: resolvedWattLess,
+              voltOver: resolvedVoltOver,
+              voltLess: resolvedVoltLess,
             }
           : {
               projectName: projCode,
               displayName: projDisplayName,
               isEnabled: proj.isEnabled ?? true,
-              retentionDays: 3,
-              wattOver: 300,
-              wattLess: 10,
-              voltOver: 260,
-              voltLess: 180,
+              retentionDays: resolvedRetentionDays,
+              wattOver: resolvedWattOver,
+              wattLess: resolvedWattLess,
+              voltOver: resolvedVoltOver,
+              voltLess: resolvedVoltLess,
             }
 
-        if (!resolvedExistingId) {
-          try {
-            await fetchLesApi("/api/schedule/dashboard-pipelines/projects", {
-              method: "POST",
-              body: JSON.stringify(projectBody),
-            })
-          } catch {
-            // Project might already be created
-          }
-        } else {
-          try {
-            await fetchLesApi(`/api/schedule/dashboard-pipelines/projects/${resolvedExistingId}`, {
-              method: "PUT",
-              body: JSON.stringify(projectBody),
-            })
-          } catch {
-            // Ignore
-          }
+        const projEndpoint = resolvedExistingId
+          ? `/api/schedule/dashboard-pipelines/projects/${encodeURIComponent(resolvedExistingId)}`
+          : "/api/schedule/dashboard-pipelines/projects"
+
+        const projRes = await fetchLesApiDetailed<MutationApiBody>(projEndpoint, {
+          method: resolvedExistingId ? "PUT" : "POST",
+          body: JSON.stringify(projectBody),
+        })
+        const parsedProj = parseMutationResponse(projRes)
+        if (!parsedProj.success) {
+          failedProjects.push(
+            parsedProj.message ? `${projCode} (${parsedProj.message})` : projCode
+          )
         }
       }
     }
 
     revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+
+    if (failedProjects.length > 0) {
+      return {
+        success: false,
+        message: `Failed to save project(s): ${failedProjects.join(", ")}`,
+      }
     }
+
+    return parsedSchedule
   } catch (error) {
     console.error("Error saving pipeline schedule:", error)
     return { success: false, message: "Failed to save schedule" }
@@ -383,16 +439,15 @@ export async function savePipelineSchedule(
  */
 export async function deletePipelineSchedule(id: string): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/${id}`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     )
-
-    revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+    const parsed = parseMutationResponse(res)
+    if (parsed.success) {
+      revalidatePath("/setting-system/menu-superadmin")
     }
+    return parsed
   } catch (error) {
     console.error("Error deleting pipeline schedule:", error)
     return { success: false, message: "Failed to delete schedule" }
@@ -404,16 +459,15 @@ export async function deletePipelineSchedule(id: string): Promise<ApiResult> {
  */
 export async function deletePipelineProject(id: string): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/projects/${id}`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/projects/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     )
-
-    revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+    const parsed = parseMutationResponse(res)
+    if (parsed.success) {
+      revalidatePath("/setting-system/menu-superadmin")
     }
+    return parsed
   } catch (error) {
     console.error("Error deleting pipeline project:", error)
     return { success: false, message: "Failed to delete project" }
@@ -425,16 +479,15 @@ export async function deletePipelineProject(id: string): Promise<ApiResult> {
  */
 export async function triggerPipelineSchedule(id: string): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/${id}/trigger`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/${encodeURIComponent(id)}/trigger`,
       { method: "POST" }
     )
-
-    revalidatePath("/setting-system/menu-superadmin")
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
+    const parsed = parseMutationResponse(res)
+    if (parsed.success) {
+      revalidatePath("/setting-system/menu-superadmin")
     }
+    return parsed
   } catch (error) {
     console.error("Error triggering pipeline schedule:", error)
     return { success: false, message: "Failed to trigger schedule" }
@@ -458,18 +511,15 @@ export async function repairPipelineProject(
       ? { targetDate: payload.targetDate || payload.startDate }
       : { startDate: payload.startDate, endDate: payload.endDate }
 
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/projects/${projectId}/trigger`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/projects/${encodeURIComponent(projectId)}/trigger`,
       {
         method: "POST",
         body: JSON.stringify(requestBody),
       }
     )
 
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
-    }
+    return parseMutationResponse(res)
   } catch (error) {
     console.error("Error triggering project repair:", error)
     return { success: false, message: "Failed to trigger repair" }
@@ -488,8 +538,8 @@ export async function restorePipelineProject(
   payload: { startDate: string; endDate: string; reprocessDashboard?: boolean }
 ): Promise<ApiResult> {
   try {
-    const response = await fetchLesApi<{ result?: boolean; success?: boolean; message?: string }>(
-      `/api/schedule/dashboard-pipelines/projects/${projectId}/restore`,
+    const res = await fetchLesApiDetailed<MutationApiBody>(
+      `/api/schedule/dashboard-pipelines/projects/${encodeURIComponent(projectId)}/restore`,
       {
         method: "POST",
         body: JSON.stringify({
@@ -500,10 +550,7 @@ export async function restorePipelineProject(
       }
     )
 
-    return {
-      success: response?.result ?? response?.success ?? true,
-      message: response?.message,
-    }
+    return parseMutationResponse(res)
   } catch (error) {
     console.error("Error triggering project restore:", error)
     return { success: false, message: "Failed to trigger restore" }
@@ -516,10 +563,10 @@ export const restorePipelineSchedule = restorePipelineProject
 /**
  * Item 4: Fetch Pipeline Execution Logs via GET /api/schedule/dashboard-pipelines/logs
  */
-export async function getPipelineLogs(
+export async function getPipelineLogsDetailed(
   projectName?: string,
   limit: number = 50
-): Promise<PipelineLogItem[]> {
+): Promise<{ success: boolean; logs: PipelineLogItem[]; message?: string }> {
   try {
     const queryParams = new URLSearchParams()
     const normalizedProjectCode = toUpperProjectCode(projectName)
@@ -528,12 +575,17 @@ export async function getPipelineLogs(
     }
     queryParams.set("limit", String(limit))
 
-    const response = await fetchLesApi<
+    const res = await fetchLesApiDetailed<
       PipelineLogItem[] | { data?: PipelineLogItem[]; result?: boolean }
     >(`/api/schedule/dashboard-pipelines/logs?${queryParams.toString()}`, {
       method: "GET",
     })
 
+    if (!res.ok) {
+      return { success: false, logs: [], message: `HTTP ${res.status}` }
+    }
+
+    const response = res.data
     let rawList: PipelineLogItem[] = []
     if (Array.isArray(response)) {
       rawList = response
@@ -541,7 +593,7 @@ export async function getPipelineLogs(
       rawList = (response as { data?: PipelineLogItem[] }).data || []
     }
 
-    return rawList.map((log, idx): PipelineLogItem => {
+    const logs = rawList.map((log, idx): PipelineLogItem => {
       const raw = log as unknown as Record<string, unknown>
       const executedAt = raw.executedAt
         ? String(raw.executedAt)
@@ -623,8 +675,18 @@ export async function getPipelineLogs(
         completedAt: raw.completedAt ? String(raw.completedAt) : undefined,
       }
     })
+
+    return { success: true, logs }
   } catch (error) {
     console.error("Error fetching pipeline logs:", error)
-    return []
+    return { success: false, logs: [] }
   }
+}
+
+export async function getPipelineLogs(
+  projectName?: string,
+  limit: number = 50
+): Promise<PipelineLogItem[]> {
+  const res = await getPipelineLogsDetailed(projectName, limit)
+  return res.logs
 }

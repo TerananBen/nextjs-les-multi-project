@@ -757,6 +757,7 @@
       "reset": "Reset Filters"
     },
     "addGroup": "Add Group",
+    "refresh": "Refresh",
     "loadFailed": "Failed to load groups",
     "totalItems": "Total Items :",
     "rowsPerPage": "Rows per page",
@@ -822,7 +823,8 @@
       "previewHeaders": {
         "deviceId": "Device ID"
       },
-      "previewPagination": "Page {page} of {totalPages}"
+      "previewPagination": "Page {page} of {totalPages}",
+      "scientificNotationWarning": "Excel scientific notation (E+) detected and expanded automatically. Please verify the Device IDs before uploading."
     },
     "editCsvDialog": {
       "title": "Edit Devices via CSV",
@@ -848,7 +850,8 @@
         "poleName": "Pole Name",
         "govName": "Gov Name"
       },
-      "previewPagination": "Page {page} of {totalPages}"
+      "previewPagination": "Page {page} of {totalPages}",
+      "scientificNotationWarning": "Excel scientific notation (E+) detected and expanded automatically. Please verify the Device IDs before updating."
     },
     "addDeviceDialog": {
       "title": "Manage Group Devices",
@@ -1837,5 +1840,96 @@
       "skipped": "Skipped"
     },
     "noAccess": "You do not have permission to access this page (SuperAdmin only)"
+  },
+  "IndoorGateway": {
+    "searchPlaceholder": "Search Gateway name, SN, or location...",
+    "refresh": "Refresh",
+    "loadFailed": "Failed to load gateways",
+    "totalItems": "Total Items :",
+    "rowsPerPage": "Rows per page",
+    "loading": "Loading...",
+    "noData": "No data found",
+    "table": {
+      "gateway": "Gateway / SN",
+      "location": "Location / Zone",
+      "status": "Status",
+      "connectedDevices": "Connected Devices",
+      "devicesUnit": "devices",
+      "lightsUnit": "lights",
+      "sensorsUnit": "sensors",
+      "lastSeen": "Last Seen",
+      "online": "Online",
+      "offline": "Offline",
+      "unknown": "Unknown",
+      "control": "Control",
+      "moreActions": "More Options",
+      "delete": "Delete",
+      "permissionDenied": "Permission Denied"
+    },
+    "deleteDialog": {
+      "title": "Confirm Gateway Deletion",
+      "description": "Are you sure you want to delete Gateway \"{name}\"? This action cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "deleting": "Deleting...",
+      "success": "Gateway deleted successfully",
+      "error": "Failed to delete gateway"
+    }
+  },
+  "IndoorFloorMap": {
+    "planTitle": "Building A - Floor 1",
+    "planCode": "FL-A01",
+    "planArea": "Indoor Floor Plan",
+    "summaryCount": "{placed} on plan • {unplaced} unplaced",
+    "sidebarTitle": "Gateway Devices",
+    "showPanel": "Show device panel",
+    "hidePanel": "Hide device panel",
+    "searchPlaceholder": "Search Gateway name, SN...",
+    "tabPlaced": "On Plan ({count})",
+    "tabUnplaced": "Unplaced ({count})",
+    "placedSection": "On Floor Plan ({count})",
+    "unplacedSection": "Unplaced Gateways ({count})",
+    "removeAll": "Remove all",
+    "noResults": "No matching gateways found",
+    "emptyPlaced": "No gateways placed yet. Drag or click + to place.",
+    "emptyUnplaced": "All gateways are placed on the floor plan.",
+    "placeOnMap": "Place on plan",
+    "removeFromMap": "Remove from plan",
+    "drawZone": "Draw Coverage Zone",
+    "drawingZone": "Drawing Coverage Zone",
+    "clearZone": "Clear Zone",
+    "closeSelection": "Close",
+    "hasZone": "Zone mapped",
+    "noZone": "No zone",
+    "dragHint": "Click and drag a device to move its position",
+    "drawHint": "Click and drag on the floor plan to draw the selected gateway's coverage zone",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetView": "Reset view",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "devicesCount": "{count} devices",
+    "lightsCount": "{count} lights",
+    "sensorsCount": "{count} sensors",
+    "status": {
+      "online": "Online",
+      "offline": "Offline",
+      "unknown": "Unknown"
+    },
+    "tooltip": {
+      "sn": "Serial Number",
+      "location": "Location / Zone",
+      "devices": "Connected Devices",
+      "coverage": "Coverage Zone",
+      "lastSeen": "Last Seen",
+      "clickToDraw": "Click device to draw its coverage zone"
+    },
+    "rooms": {
+      "reception": "RECEPTION DESK",
+      "loungeA": "VISITOR LOUNGE A",
+      "loungeB": "VISITOR LOUNGE B",
+      "feature": "FEATURE LIGHTING",
+      "entrance": "MAIN ENTRANCE"
+    }
   }
 }

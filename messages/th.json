@@ -758,6 +758,7 @@
       "reset": "ล้างตัวกรอง"
     },
     "addGroup": "เพิ่มกลุ่ม",
+    "refresh": "รีเฟรช",
     "loadFailed": "โหลดข้อมูลไม่สำเร็จ",
     "totalItems": "รายการทั้งหมด :",
     "rowsPerPage": "แถวต่อหน้า",
@@ -823,7 +824,8 @@
       "previewHeaders": {
         "deviceId": "รหัสอุปกรณ์"
       },
-      "previewPagination": "หน้า {page} จาก {totalPages}"
+      "previewPagination": "หน้า {page} จาก {totalPages}",
+      "scientificNotationWarning": "ตรวจพบตัวเลขรูปแบบ E+ จาก Excel ระบบแปลงเป็นตัวเลขเต็มให้แล้ว กรุณาตรวจสอบความถูกต้องของรหัสอุปกรณ์ก่อนอัปโหลด"
     },
     "editCsvDialog": {
       "title": "แก้ไขอุปกรณ์ด้วยไฟล์ CSV",
@@ -849,7 +851,8 @@
         "poleName": "ชื่อเสา",
         "govName": "ครุภัณฑ์"
       },
-      "previewPagination": "หน้า {page} จาก {totalPages}"
+      "previewPagination": "หน้า {page} จาก {totalPages}",
+      "scientificNotationWarning": "ตรวจพบตัวเลขรูปแบบ E+ จาก Excel ระบบแปลงเป็นตัวเลขเต็มให้แล้ว กรุณาตรวจสอบความถูกต้องของรหัสอุปกรณ์ก่อนอัปเดต"
     },
     "addDeviceDialog": {
       "title": "จัดการอุปกรณ์ในกลุ่ม",
@@ -1841,5 +1844,96 @@
       "skipped": "ข้าม"
     },
     "noAccess": "คุณไม่มีสิทธิ์ในการเข้าถึงหน้านี้ (เฉพาะ SuperAdmin เท่านั้น)"
+  },
+  "IndoorGateway": {
+    "searchPlaceholder": "ค้นหาชื่อ Gateway, รหัส SN หรือพื้นที่...",
+    "refresh": "รีเฟรช",
+    "loadFailed": "โหลดข้อมูล Gateway ไม่สำเร็จ",
+    "totalItems": "รายการทั้งหมด :",
+    "rowsPerPage": "แถวต่อหน้า",
+    "loading": "กำลังโหลด...",
+    "noData": "ไม่พบข้อมูล",
+    "table": {
+      "gateway": "Gateway / SN",
+      "location": "พื้นที่ / โซน",
+      "status": "สถานะ",
+      "connectedDevices": "อุปกรณ์ที่เชื่อมต่อ",
+      "devicesUnit": "อุปกรณ์",
+      "lightsUnit": "หลอดไฟ",
+      "sensorsUnit": "เซ็นเซอร์",
+      "lastSeen": "อัปเดตล่าสุด",
+      "online": "ออนไลน์",
+      "offline": "ออฟไลน์",
+      "unknown": "ไม่ทราบสถานะ",
+      "control": "ควบคุม",
+      "moreActions": "ตัวเลือกเพิ่มเติม",
+      "delete": "ลบ",
+      "permissionDenied": "ไม่ได้รับอนุญาต"
+    },
+    "deleteDialog": {
+      "title": "ยืนยันการลบ Gateway",
+      "description": "คุณต้องการลบ Gateway \"{name}\" ใช่หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้",
+      "cancel": "ยกเลิก",
+      "confirm": "ยืนยัน",
+      "deleting": "กำลังลบ...",
+      "success": "ลบ Gateway สำเร็จ",
+      "error": "ลบ Gateway ไม่สำเร็จ"
+    }
+  },
+  "IndoorFloorMap": {
+    "planTitle": "แผนผังอาคาร A - ชั้น 1",
+    "planCode": "FL-A01",
+    "planArea": "พื้นที่ภายในอาคาร",
+    "summaryCount": "{placed} บนแผนผัง • {unplaced} ยังไม่ได้วาง",
+    "sidebarTitle": "อุปกรณ์ Gateway",
+    "showPanel": "แสดงรายการอุปกรณ์",
+    "hidePanel": "ซ่อนรายการอุปกรณ์",
+    "searchPlaceholder": "ค้นหาชื่อ Gateway, รหัส SN...",
+    "tabPlaced": "บนแผนผัง ({count})",
+    "tabUnplaced": "ยังไม่ได้วาง ({count})",
+    "placedSection": "อุปกรณ์บนแผนผัง ({count})",
+    "unplacedSection": "ยังไม่ได้วางบนแผนผัง ({count})",
+    "removeAll": "นำออกทั้งหมด",
+    "noResults": "ไม่พบอุปกรณ์ที่ค้นหา",
+    "emptyPlaced": "ยังไม่มีอุปกรณ์บนแผนผัง ลากหรือกดปุ่ม + เพื่อวาง",
+    "emptyUnplaced": "วางอุปกรณ์ทั้งหมดบนแผนผังแล้ว",
+    "placeOnMap": "วางบนแผนผัง",
+    "removeFromMap": "นำออกจากแผนผัง",
+    "drawZone": "วาดกรอบพื้นที่ดูแล",
+    "drawingZone": "กำลังวาดกรอบพื้นที่ดูแล",
+    "clearZone": "ล้างกรอบ",
+    "closeSelection": "ปิด",
+    "hasZone": "กำหนดกรอบแล้ว",
+    "noZone": "ยังไม่กำหนดกรอบ",
+    "dragHint": "คลิกค้างแล้วลากเพื่อย้ายตำแหน่งอุปกรณ์",
+    "drawHint": "คลิกลากบนแผนผังเพื่อวาดกรอบพื้นที่ดูแลของอุปกรณ์ที่เลือก",
+    "zoomIn": "ขยาย",
+    "zoomOut": "ย่อ",
+    "resetView": "รีเซ็ตมุมมอง",
+    "fullscreen": "เต็มหน้าจอ",
+    "exitFullscreen": "ออกจากเต็มหน้าจอ",
+    "devicesCount": "{count} อุปกรณ์",
+    "lightsCount": "{count} หลอดไฟ",
+    "sensorsCount": "{count} เซ็นเซอร์",
+    "status": {
+      "online": "ออนไลน์",
+      "offline": "ออฟไลน์",
+      "unknown": "ไม่ทราบสถานะ"
+    },
+    "tooltip": {
+      "sn": "รหัส SN",
+      "location": "พื้นที่ / โซน",
+      "devices": "อุปกรณ์ที่เชื่อมต่อ",
+      "coverage": "กรอบพื้นที่ดูแล",
+      "lastSeen": "อัปเดตล่าสุด",
+      "clickToDraw": "คลิกที่อุปกรณ์เพื่อวาดกรอบพื้นที่ดูแล"
+    },
+    "rooms": {
+      "reception": "เคาน์เตอร์ต้อนรับ",
+      "loungeA": "โซนรับรอง A",
+      "loungeB": "โซนรับรอง B",
+      "feature": "โถงกลาง",
+      "entrance": "ทางเข้าหลัก"
+    }
   }
 }

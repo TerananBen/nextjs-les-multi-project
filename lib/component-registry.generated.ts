@@ -15,6 +15,10 @@ export const generatedTypeCores: Record<string, Record<string, LazyComponentLoad
     "setting-control/schedule-settings": () => import("@/components/cores/outdoor/setting-control/schedule-settings/index"),
     "setting-control/street-light": () => import("@/components/cores/outdoor/setting-control/street-light/index"),
   },
+  "indoor": {
+    "map/global": () => import("@/components/cores/indoor/map/global/index"),
+    "setting-control/group-config": () => import("@/components/cores/indoor/setting-control/group-config/index"),
+  },
 }
 
 // Project Custom Components (components/customs/[projectType]/[projectCode]/[module]/index.tsx)

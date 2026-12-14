@@ -97,7 +97,7 @@ export function FilterBar({
     }
     return dedupedGroups
   }, [groups, defaultGroupCode, allGroupsLabel])
-  const [selectedType, setSelectedType] = useState<string>("Month")
+  const [selectedType, setSelectedType] = useState<string>("Now")
   // State for Week picker (Single Date) — default: any day in last week
   const [singleDate, setSingleDate] = useState<Date | undefined>(() => subWeeks(new Date(), 1))
   // State for Day picker (Date Range) — default: yesterday
@@ -159,7 +159,7 @@ export function FilterBar({
         } else {
           searchDate = start
         }
-      } else if (selectedType === "Now" && monthRange?.from) {
+      } else if (selectedType === "Now") {
         searchDate = format(new Date(), "yyyy-MM")
       } else if (selectedType === "Month" && monthRange?.from) {
         const startStr = format(monthRange.from, "yyyy-MM")

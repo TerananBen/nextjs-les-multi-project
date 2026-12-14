@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "sonner"
 import { usePermission } from "@/components/providers/permission-provider"
-import { isValidGPS } from "./map-utils"
+import { isValidGPS, computeDevicesBounds } from "./map-utils"
 import { cn } from "@/lib/utils"
 
 const DefaultIcon = L.icon({
@@ -143,6 +143,9 @@ const MIN_BASE_ICON_SIZE = 14
 const MAX_BASE_ICON_SIZE = 56
 const MIN_CLAMPED_ICON_SIZE = 12
 const MAX_CLAMPED_ICON_SIZE = 72
+const FIT_BOUNDS_PADDING = 48
+const MAX_FIT_ZOOM = 18
+const SINGLE_MARKER_ZOOM = 16
 
 const svgIconUrlCache = new Map<string, string>()
 
@@ -621,14 +624,22 @@ function GoogleMapComponent({
     language: mapLang,
   })
   const [map, setMap] = useState<google.maps.Map | null>(null)
-  const initialCenter = useMemo(
-    () => ({
+  const devicesBounds = useMemo(() => computeDevicesBounds(devices), [devices])
+  const parsedDefaultZoom = useMemo(() => {
+    const parsed = parseFloat(defaultZoom || "13")
+    return Number.isFinite(parsed) ? parsed : 13
+  }, [defaultZoom])
+  const [initialCenter] = useState(() => {
+    if (devicesBounds) {
+      return { lat: devicesBounds.centerLat, lng: devicesBounds.centerLng }
+    }
+    return {
       lat: parseFloat(defaultLat || "14.031733520666636"),
       lng: parseFloat(defaultLng || "100.34418227799854"),
-    }),
-    [defaultLat, defaultLng]
-  )
-  const initialZoom = useMemo(() => parseFloat(defaultZoom || "13"), [defaultZoom])
+    }
+  })
+  const [initialZoom] = useState(() => parsedDefaultZoom)
+  const lastFittedBoundsKeyRef = useRef<string | null>(null)
   const mapOptions = useMemo(() => ({ rotateControl: true }), [])
   const [zoom, setZoom] = useState(initialZoom)
   const [selectedDevice, setSelectedDevice] = useState<LatLongData | null>(null)
@@ -657,7 +668,42 @@ function GoogleMapComponent({
     if (typeof z === "number") setZoom(z)
   }, [map])
 
-  const onUnmount = useCallback(() => setMap(null), [])
+  const onUnmount = useCallback(() => {
+    lastFittedBoundsKeyRef.current = null
+    setMap(null)
+  }, [])
+
+  useEffect(() => {
+    if (!map || !devicesBounds) return
+    if (lastFittedBoundsKeyRef.current === devicesBounds.key) return
+    lastFittedBoundsKeyRef.current = devicesBounds.key
+
+    if (
+      devicesBounds.minLat === devicesBounds.maxLat &&
+      devicesBounds.minLng === devicesBounds.maxLng
+    ) {
+      map.setCenter({ lat: devicesBounds.centerLat, lng: devicesBounds.centerLng })
+      const singleZoom = Math.min(MAX_FIT_ZOOM, Math.max(parsedDefaultZoom, SINGLE_MARKER_ZOOM))
+      map.setZoom(singleZoom)
+      return
+    }
+
+    if (typeof window === "undefined" || !window.google?.maps) return
+    const bounds = new window.google.maps.LatLngBounds(
+      { lat: devicesBounds.minLat, lng: devicesBounds.minLng },
+      { lat: devicesBounds.maxLat, lng: devicesBounds.maxLng }
+    )
+    map.fitBounds(bounds, FIT_BOUNDS_PADDING)
+    const idleListener = window.google.maps.event.addListenerOnce(map, "idle", () => {
+      const currentMapZoom = map.getZoom()
+      if (typeof currentMapZoom === "number" && currentMapZoom > MAX_FIT_ZOOM) {
+        map.setZoom(MAX_FIT_ZOOM)
+      }
+    })
+    return () => {
+      window.google.maps.event.removeListener(idleListener)
+    }
+  }, [map, devicesBounds, parsedDefaultZoom])
 
   const handleMapClick = useCallback(() => {
     setSelectedDevice(null)
@@ -759,7 +805,13 @@ function LeafletMapComponent({
   const containerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
   const markersRef = useRef<{ marker: L.Marker; color: MarkerColor; badge: MarkerBadge }[]>([])
-  const [currentZoom, setCurrentZoom] = useState(parseFloat(defaultZoom || "13"))
+  const lastFittedBoundsKeyRef = useRef<string | null>(null)
+  const devicesBounds = useMemo(() => computeDevicesBounds(devices), [devices])
+  const parsedDefaultZoom = useMemo(() => {
+    const parsed = parseFloat(defaultZoom || "13")
+    return Number.isFinite(parsed) ? parsed : 13
+  }, [defaultZoom])
+  const [currentZoom, setCurrentZoom] = useState(parsedDefaultZoom)
   const iconSize = useMemo(
     () => getIconSizeForZoom(currentZoom, iconScale),
     [currentZoom, iconScale]
@@ -777,7 +829,7 @@ function LeafletMapComponent({
         parseFloat(defaultLat || "14.031733520666636"),
         parseFloat(defaultLng || "100.34418227799854"),
       ],
-      parseFloat(defaultZoom || "13")
+      parsedDefaultZoom
     )
     L.tileLayer(offlineUrl || "http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap",
@@ -790,12 +842,42 @@ function LeafletMapComponent({
 
     mapInstanceRef.current = map
     return () => {
+      lastFittedBoundsKeyRef.current = null
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove()
         mapInstanceRef.current = null
       }
     }
-  }, [offlineUrl, defaultLat, defaultLng, defaultZoom])
+  }, [offlineUrl, defaultLat, defaultLng, parsedDefaultZoom])
+
+  // Auto-center and fit zoom to cover all visible markers when bounds change
+  useEffect(() => {
+    const map = mapInstanceRef.current
+    if (!map || !devicesBounds) return
+    if (lastFittedBoundsKeyRef.current === devicesBounds.key) return
+    lastFittedBoundsKeyRef.current = devicesBounds.key
+
+    if (
+      devicesBounds.minLat === devicesBounds.maxLat &&
+      devicesBounds.minLng === devicesBounds.maxLng
+    ) {
+      const singleZoom = Math.min(MAX_FIT_ZOOM, Math.max(parsedDefaultZoom, SINGLE_MARKER_ZOOM))
+      map.setView([devicesBounds.centerLat, devicesBounds.centerLng], singleZoom, { animate: false })
+    } else {
+      map.fitBounds(
+        [
+          [devicesBounds.minLat, devicesBounds.minLng],
+          [devicesBounds.maxLat, devicesBounds.maxLng],
+        ],
+        {
+          padding: [FIT_BOUNDS_PADDING, FIT_BOUNDS_PADDING],
+          maxZoom: MAX_FIT_ZOOM,
+          animate: false,
+        }
+      )
+    }
+    setCurrentZoom(map.getZoom())
+  }, [devicesBounds, parsedDefaultZoom])
 
   // Recreate markers only when devices or permission/translations change
   useEffect(() => {

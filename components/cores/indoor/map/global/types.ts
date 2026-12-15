@@ -1,5 +1,5 @@
-import { MOCK_INDOOR_GATEWAYS } from "@/components/cores/indoor/setting-control/group-config/mock-gateways"
-import type { IndoorGatewayData } from "@/components/cores/indoor/setting-control/group-config/types"
+import { MOCK_INDOOR_GATEWAYS } from "@/components/cores/indoor/setting-control/street-light/mock-gateways"
+import type { IndoorGatewayData } from "@/components/cores/indoor/setting-control/street-light/types"
 
 export const FLOOR_CANVAS_WIDTH = 1000
 export const FLOOR_CANVAS_HEIGHT = 650

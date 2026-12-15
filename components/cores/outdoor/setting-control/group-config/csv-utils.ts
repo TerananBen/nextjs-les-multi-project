@@ -67,6 +67,10 @@ export const parseCsvLine = (line: string, delimiter: string): string[] => {
       if (inQuotes && line[i + 1] === '"') {
         current += '"'
         i++
+      } else if (!inQuotes && current.trim() === "=") {
+        // Handle Excel formula text-escape syntax directly: ="123456789012345"
+        current = ""
+        inQuotes = true
       } else {
         inQuotes = !inQuotes
       }

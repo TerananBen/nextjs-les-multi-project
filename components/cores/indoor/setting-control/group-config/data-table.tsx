@@ -43,7 +43,7 @@ export function DataTable<TData, TValue>({
   data,
   loading = false,
 }: DataTableProps<TData, TValue>) {
-  const t = useTranslations("IndoorGateway")
+  const t = useTranslations("GroupConfig")
   const [pagination, setPagination] = React.useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -56,8 +56,8 @@ export function DataTable<TData, TValue>({
     data,
     columns,
     getRowId: (row, relativeIndex) => {
-      const item = row as { SN?: string; group_code?: string; gateway_name?: string }
-      return item?.SN || item?.group_code || item?.gateway_name || `gateway-${relativeIndex}`
+      const item = row as { group_code?: string; group_name?: string }
+      return item?.group_code || item?.group_name || `group-${relativeIndex}`
     },
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -84,9 +84,7 @@ export function DataTable<TData, TValue>({
                       key={header.id}
                       className={cn(
                         "h-10 px-3 text-sm font-semibold text-muted-foreground",
-                        header.column.id === "gateway_name" || header.column.id === "location"
-                          ? "text-left"
-                          : "text-center"
+                        header.column.id === "group_name" ? "text-left" : "text-center"
                       )}
                     >
                       {header.isPlaceholder
@@ -120,9 +118,7 @@ export function DataTable<TData, TValue>({
                       key={cell.id}
                       className={cn(
                         "py-2.5 px-3 text-sm",
-                        cell.column.id === "gateway_name" || cell.column.id === "location"
-                          ? "text-left"
-                          : "text-center"
+                        cell.column.id === "group_name" ? "text-left" : "text-center"
                       )}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}

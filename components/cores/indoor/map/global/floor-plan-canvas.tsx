@@ -32,8 +32,11 @@ import {
   type FloorPlanGateway,
 } from "./types"
 
-const ZOOM_STEPS = [60, 75, 85, 100, 125, 150, 175] as const
+const ZOOM_STEPS = [60, 75, 85, 100, 125, 150, 175, 200, 250] as const
 const DEFAULT_ZOOM_INDEX = 2
+
+const MAX_PAN_X = FLOOR_CANVAS_WIDTH * 0.6
+const MAX_PAN_Y = FLOOR_CANVAS_HEIGHT * 0.6
 
 const PIN_MIN_X = 48
 const PIN_MAX_X = FLOOR_CANVAS_WIDTH - 48
@@ -88,6 +91,15 @@ interface DrawState {
   startY: number
 }
 
+interface PanState {
+  startClientX: number
+  startClientY: number
+  startPanX: number
+  startPanY: number
+  scaleX: number
+  scaleY: number
+}
+
 export const FloorPlanCanvas = ({
   gateways,
   selectedSN,
@@ -107,9 +119,12 @@ export const FloorPlanCanvas = ({
   const svgRef = React.useRef<SVGSVGElement>(null)
   const dragStateRef = React.useRef<DragState | null>(null)
   const drawStateRef = React.useRef<DrawState | null>(null)
+  const panStateRef = React.useRef<PanState | null>(null)
   const draftZoneRef = React.useRef<CoverageZone | null>(null)
 
   const [zoomIndex, setZoomIndex] = React.useState<number>(DEFAULT_ZOOM_INDEX)
+  const [panOffset, setPanOffset] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [isPanning, setIsPanning] = React.useState(false)
   const [isFullscreen, setIsFullscreen] = React.useState(false)
   const [hoveredSN, setHoveredSN] = React.useState<string | null>(null)
   const [draggingSN, setDraggingSN] = React.useState<string | null>(null)
@@ -127,9 +142,9 @@ export const FloorPlanCanvas = ({
   )
 
   const hoveredGateway = React.useMemo(() => {
-    if (!hoveredSN || draggingSN || draftZone) return null
+    if (!hoveredSN || draggingSN || draftZone || isPanning) return null
     return placedGateways.find((gw) => gw.SN === hoveredSN) ?? null
-  }, [placedGateways, hoveredSN, draggingSN, draftZone])
+  }, [placedGateways, hoveredSN, draggingSN, draftZone, isPanning])
 
   React.useEffect(() => {
     const handleFullscreenChange = () => {
@@ -138,6 +153,23 @@ export const FloorPlanCanvas = ({
     document.addEventListener("fullscreenchange", handleFullscreenChange)
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (e.deltaY < 0) {
+        setZoomIndex((idx) => Math.min(ZOOM_STEPS.length - 1, idx + 1))
+      } else if (e.deltaY > 0) {
+        setZoomIndex((idx) => Math.max(0, idx - 1))
+      }
+    }
+    svg.addEventListener("wheel", handleWheel, { passive: false })
+    return () => {
+      svg.removeEventListener("wheel", handleWheel)
     }
   }, [])
 
@@ -160,10 +192,15 @@ export const FloorPlanCanvas = ({
     const scale = zoomPercent / 100
     const vbWidth = FLOOR_CANVAS_WIDTH / scale
     const vbHeight = FLOOR_CANVAS_HEIGHT / scale
-    const vbX = (FLOOR_CANVAS_WIDTH - vbWidth) / 2
-    const vbY = (FLOOR_CANVAS_HEIGHT - vbHeight) / 2
+    const vbX = (FLOOR_CANVAS_WIDTH - vbWidth) / 2 + panOffset.x
+    const vbY = (FLOOR_CANVAS_HEIGHT - vbHeight) / 2 + panOffset.y
     return `${vbX} ${vbY} ${vbWidth} ${vbHeight}`
-  }, [zoomPercent])
+  }, [zoomPercent, panOffset])
+
+  const handleResetView = React.useCallback(() => {
+    setZoomIndex(DEFAULT_ZOOM_INDEX)
+    setPanOffset({ x: 0, y: 0 })
+  }, [])
 
   const handleToggleFullscreen = React.useCallback(async () => {
     const container = viewportRef.current
@@ -199,21 +236,42 @@ export const FloorPlanCanvas = ({
 
   const handleSvgPointerDown = React.useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!selectedGateway || !isDrawZoneMode) return
-      const pt = getSvgPoint(e.clientX, e.clientY)
-      if (!pt) return
-      setHoveredSN(null)
-      drawStateRef.current = {
-        sn: selectedGateway.SN,
-        startX: pt.x,
-        startY: pt.y,
+      const shouldDrawZone = Boolean(selectedGateway && isDrawZoneMode && e.button === 0)
+      if (shouldDrawZone && selectedGateway) {
+        const pt = getSvgPoint(e.clientX, e.clientY)
+        if (!pt) return
+        setHoveredSN(null)
+        drawStateRef.current = {
+          sn: selectedGateway.SN,
+          startX: pt.x,
+          startY: pt.y,
+        }
+        const initialDraft: CoverageZone = { x: pt.x, y: pt.y, width: 0, height: 0 }
+        draftZoneRef.current = initialDraft
+        setDraftZone(initialDraft)
+        svgRef.current?.setPointerCapture(e.pointerId)
+        return
       }
-      const initialDraft: CoverageZone = { x: pt.x, y: pt.y, width: 0, height: 0 }
-      draftZoneRef.current = initialDraft
-      setDraftZone(initialDraft)
-      svgRef.current?.setPointerCapture(e.pointerId)
+
+      if (e.button !== 0 && e.button !== 1) return
+      const svg = svgRef.current
+      if (!svg) return
+      const ctm = svg.getScreenCTM()
+      if (!ctm || ctm.a === 0 || ctm.d === 0) return
+
+      setHoveredSN(null)
+      setIsPanning(true)
+      panStateRef.current = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPanX: panOffset.x,
+        startPanY: panOffset.y,
+        scaleX: ctm.a,
+        scaleY: ctm.d,
+      }
+      svg.setPointerCapture(e.pointerId)
     },
-    [selectedGateway, isDrawZoneMode, getSvgPoint]
+    [selectedGateway, isDrawZoneMode, getSvgPoint, panOffset.x, panOffset.y]
   )
 
   const handleSvgPointerMove = React.useCallback(
@@ -253,6 +311,17 @@ export const FloorPlanCanvas = ({
         }
         draftZoneRef.current = nextDraft
         setDraftZone(nextDraft)
+        return
+      }
+
+      const pan = panStateRef.current
+      if (pan) {
+        const deltaSvgX = (e.clientX - pan.startClientX) / pan.scaleX
+        const deltaSvgY = (e.clientY - pan.startClientY) / pan.scaleY
+        setPanOffset({
+          x: clamp(pan.startPanX - deltaSvgX, -MAX_PAN_X, MAX_PAN_X),
+          y: clamp(pan.startPanY - deltaSvgY, -MAX_PAN_Y, MAX_PAN_Y),
+        })
       }
     },
     [getSvgPoint, onMoveGateway]
@@ -287,6 +356,12 @@ export const FloorPlanCanvas = ({
         if (finalZone && finalZone.width >= MIN_ZONE_SIZE && finalZone.height >= MIN_ZONE_SIZE) {
           onUpdateZone(draw.sn, finalZone)
         }
+        return
+      }
+
+      if (panStateRef.current) {
+        panStateRef.current = null
+        setIsPanning(false)
       }
     },
     [selectedSN, isDrawZoneMode, onSelectGateway, onUpdateZone]
@@ -383,7 +458,7 @@ export const FloorPlanCanvas = ({
           type="button"
           variant="ghost"
           size="icon"
-          onClick={() => setZoomIndex(DEFAULT_ZOOM_INDEX)}
+          onClick={handleResetView}
           aria-label={t("resetView")}
           title={t("resetView")}
           className="h-7 w-7 cursor-pointer text-background hover:bg-background/15 hover:text-background"
@@ -442,7 +517,11 @@ export const FloorPlanCanvas = ({
             onDrop={handleDropOnCanvas}
             className={cn(
               "absolute inset-0 w-full h-full drop-shadow-lg touch-none",
-              selectedGateway && isDrawZoneMode ? "cursor-crosshair" : "cursor-default"
+              selectedGateway && isDrawZoneMode
+                ? "cursor-crosshair"
+                : isPanning
+                  ? "cursor-grabbing"
+                  : "cursor-grab"
             )}
           >
           {/* Floor Plan Paper Surface */}

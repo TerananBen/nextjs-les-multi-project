@@ -1901,7 +1901,7 @@
     "closeSelection": "Close",
     "hasZone": "Zone mapped",
     "noZone": "No zone",
-    "dragHint": "Click and drag a device to move its position",
+    "dragHint": "Drag canvas to pan • Drag a device to move it",
     "drawHint": "Click and drag on the floor plan to draw the selected gateway's coverage zone",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",

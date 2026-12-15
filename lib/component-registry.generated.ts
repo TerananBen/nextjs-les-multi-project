@@ -18,6 +18,7 @@ export const generatedTypeCores: Record<string, Record<string, LazyComponentLoad
   "indoor": {
     "map/global": () => import("@/components/cores/indoor/map/global/index"),
     "setting-control/group-config": () => import("@/components/cores/indoor/setting-control/group-config/index"),
+    "setting-control/street-light": () => import("@/components/cores/indoor/setting-control/street-light/index"),
   },
 }
 

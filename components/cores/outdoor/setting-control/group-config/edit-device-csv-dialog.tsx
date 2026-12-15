@@ -58,7 +58,7 @@ interface DeviceUpdateData {
 
 const PREVIEW_PAGE_SIZE = 5
 
-const EDIT_CSV_HEADER_KEYWORDS = new Set([
+const DEVICE_ID_HEADERS = new Set([
   "device id",
   "device_id",
   "deviceid",
@@ -67,18 +67,30 @@ const EDIT_CSV_HEADER_KEYWORDS = new Set([
   "sn",
   "serial",
   "serial number",
-  "latitude",
-  "lat",
-  "lat_lamp",
-  "longitude",
-  "lng",
-  "long",
-  "long_lamp",
-  "pole name",
-  "name_pole",
-  "gov name",
-  "name_gov",
+  "serial_number",
+  "rtu",
+  "rtu_id",
   "รหัสอุปกรณ์",
+])
+
+const LAT_HEADERS = new Set(["latitude", "lat", "lat_lamp", "ละติจูด"])
+const LNG_HEADERS = new Set(["longitude", "long", "lng", "long_lamp", "lng_lamp", "ลองจิจูด"])
+const POLE_HEADERS = new Set([
+  "pole name",
+  "pole_name",
+  "pole",
+  "name_pole",
+  "street_light_name",
+  "ชื่อเสา",
+])
+const GOV_HEADERS = new Set(["gov name", "gov_name", "gov", "name_gov", "ครุภัณฑ์"])
+
+const EDIT_CSV_HEADER_KEYWORDS = new Set([
+  ...DEVICE_ID_HEADERS,
+  ...LAT_HEADERS,
+  ...LNG_HEADERS,
+  ...POLE_HEADERS,
+  ...GOV_HEADERS,
 ])
 
 export function EditDeviceCsvDialog({
@@ -155,28 +167,59 @@ export function EditDeviceCsvDialog({
         const isHeaderRow = firstRowCells.some((cell) => EDIT_CSV_HEADER_KEYWORDS.has(cell))
         const startIndex = isHeaderRow ? 1 : 0
 
+        let imsiIdx = 0
+        let latIdx = 1
+        let lngIdx = 2
+        let poleIdx = 3
+        let govIdx = 4
+
+        if (isHeaderRow) {
+          const matchedImsi = firstRowCells.findIndex((cell) => DEVICE_ID_HEADERS.has(cell))
+          const matchedLat = firstRowCells.findIndex((cell) => LAT_HEADERS.has(cell))
+          const matchedLng = firstRowCells.findIndex((cell) => LNG_HEADERS.has(cell))
+          const matchedPole = firstRowCells.findIndex((cell) => POLE_HEADERS.has(cell))
+          const matchedGov = firstRowCells.findIndex((cell) => GOV_HEADERS.has(cell))
+
+          if (matchedImsi !== -1) {
+            imsiIdx = matchedImsi
+            latIdx = matchedLat
+            lngIdx = matchedLng
+            poleIdx = matchedPole
+            govIdx = matchedGov
+          }
+        }
+
         const extractedData: DeviceUpdateData[] = []
         let foundScientificNotation = false
 
         for (let i = startIndex; i < lines.length; i++) {
           const parts = parseCsvLine(lines[i], delimiter)
-          if (parts.length >= 5) {
-            const [rawImsi, lat_lamp, long_lamp, name_pole, name_gov] = parts
-            const normalizedImsi = normalizeDeviceId(rawImsi)
-            const imsi = normalizedImsi.value
+          const rawImsi = imsiIdx >= 0 ? (parts[imsiIdx] ?? "") : ""
+          const lat_lamp = latIdx >= 0 ? (parts[latIdx] ?? "").trim() : ""
+          const long_lamp = lngIdx >= 0 ? (parts[lngIdx] ?? "").trim() : ""
+          const name_pole = poleIdx >= 0 ? (parts[poleIdx] ?? "").trim() : ""
+          const name_gov = govIdx >= 0 ? (parts[govIdx] ?? "").trim() : ""
 
-            if (imsi && lat_lamp && long_lamp && name_pole && name_gov) {
-              if (normalizedImsi.wasScientificNotation) {
-                foundScientificNotation = true
-              }
-              extractedData.push({
-                imsi,
-                lat_lamp,
-                long_lamp,
-                name_pole,
-                name_gov,
-              })
+          const normalizedImsi = normalizeDeviceId(rawImsi)
+          const imsi = normalizedImsi.value
+          const hasAnyUpdateField = Boolean(lat_lamp || long_lamp || name_pole || name_gov)
+
+          if (
+            imsi &&
+            !DEVICE_ID_HEADERS.has(imsi.toLowerCase()) &&
+            /^[a-zA-Z0-9._-]+$/.test(imsi) &&
+            hasAnyUpdateField
+          ) {
+            if (normalizedImsi.wasScientificNotation) {
+              foundScientificNotation = true
             }
+            extractedData.push({
+              imsi,
+              lat_lamp,
+              long_lamp,
+              name_pole,
+              name_gov,
+            })
           }
         }
 
@@ -400,10 +443,18 @@ export function EditDeviceCsvDialog({
                         <TableCell className="py-1.5 px-2.5 font-mono text-xs">
                           {row.imsi}
                         </TableCell>
-                        <TableCell className="py-1.5 px-2.5 text-xs">{row.lat_lamp}</TableCell>
-                        <TableCell className="py-1.5 px-2.5 text-xs">{row.long_lamp}</TableCell>
-                        <TableCell className="py-1.5 px-2.5 text-xs">{row.name_pole}</TableCell>
-                        <TableCell className="py-1.5 px-2.5 text-xs">{row.name_gov}</TableCell>
+                        <TableCell className="py-1.5 px-2.5 text-xs">
+                          {row.lat_lamp || "-"}
+                        </TableCell>
+                        <TableCell className="py-1.5 px-2.5 text-xs">
+                          {row.long_lamp || "-"}
+                        </TableCell>
+                        <TableCell className="py-1.5 px-2.5 text-xs">
+                          {row.name_pole || "-"}
+                        </TableCell>
+                        <TableCell className="py-1.5 px-2.5 text-xs">
+                          {row.name_gov || "-"}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

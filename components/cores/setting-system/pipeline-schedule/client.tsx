@@ -53,6 +53,7 @@ interface PipelineScheduleClientProps {
   initialPipelineProjects?: PipelineProjectItem[]
   projects: ProjectConfig[]
   isSuperAdmin: boolean
+  onRefresh?: () => void | Promise<void>
 }
 
 export function PipelineScheduleClient({
@@ -60,10 +61,19 @@ export function PipelineScheduleClient({
   initialPipelineProjects = [],
   projects,
   isSuperAdmin,
+  onRefresh,
 }: PipelineScheduleClientProps) {
   const router = useRouter()
   const t = useTranslations("PipelineSchedule")
   const [data, setData] = React.useState<DashboardPipelineItem[]>(initialData)
+
+  const refreshData = React.useCallback(async () => {
+    if (onRefresh) {
+      await onRefresh()
+    } else {
+      router.refresh()
+    }
+  }, [onRefresh, router])
 
   // Filter State
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -162,7 +172,7 @@ export function PipelineScheduleClient({
       if (res.success) {
         toast.success(t("messages.successTrigger"))
         setIsTriggerConfirmOpen(false)
-        router.refresh()
+        await refreshData()
       } else {
         toast.error(res.message || t("messages.errorTrigger"))
       }
@@ -186,7 +196,7 @@ export function PipelineScheduleClient({
           isCurrentlyUsable ? t("messages.successDisable") : t("messages.successEnable")
         )
         setIsStatusConfirmOpen(false)
-        router.refresh()
+        await refreshData()
       } else {
         toast.error(res.message || t("messages.errorGeneric"))
       }
@@ -206,7 +216,7 @@ export function PipelineScheduleClient({
       if (res.success) {
         toast.success(t("messages.successDelete"))
         setIsDeleteOpen(false)
-        router.refresh()
+        await refreshData()
       } else {
         toast.error(res.message || t("messages.errorDelete"))
       }
@@ -223,7 +233,7 @@ export function PipelineScheduleClient({
       const res = await savePipelineSchedule(payload)
       if (res.success) {
         toast.success(payload.id ? t("messages.successUpdate") : t("messages.successAdd"))
-        router.refresh()
+        await refreshData()
         return true
       } else {
         toast.error(res.message || t("messages.errorSave"))
@@ -241,7 +251,7 @@ export function PipelineScheduleClient({
       const res = await deletePipelineProject(projectId)
       if (res.success) {
         toast.success(t("messages.successDeleteProject"))
-        router.refresh()
+        await refreshData()
         return true
       } else {
         toast.error(res.message || t("messages.errorGeneric"))
@@ -267,7 +277,7 @@ export function PipelineScheduleClient({
       })
       if (res.success) {
         toast.success(t("repairDialog.success"))
-        router.refresh()
+        await refreshData()
         return true
       } else {
         toast.error(res.message || t("repairDialog.error"))
@@ -293,7 +303,7 @@ export function PipelineScheduleClient({
       })
       if (res.success) {
         toast.success(t("restoreDialog.success"))
-        router.refresh()
+        await refreshData()
         return true
       } else {
         toast.error(res.message || t("restoreDialog.error"))

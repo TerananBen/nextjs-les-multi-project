@@ -23,8 +23,13 @@ import { getAuthToken } from "@/lib/auth-cookies"
 
 const BACKEND_BASE_URL = process.env.API_URL || "http://localhost:5000"
 const DB_PROJECTS_CACHE_TTL_MS = 60_000
+const DB_PROJECTS_STALE_TTL_MS = 10 * 60_000
 
-let dbProjectsCache: { data: ProjectConfig[]; expiresAt: number } | null = null
+let dbProjectsCache: {
+  data: ProjectConfig[]
+  expiresAt: number
+  staleUntil: number
+} | null = null
 let inFlightDbProjects: Promise<ProjectConfig[]> | null = null
 
 export const invalidateProjectsCache = (): void => {
@@ -100,19 +105,11 @@ export const fetchDbProjects = async (
   const forceRefresh = Boolean(options?.forceRefresh)
   const now = Date.now()
 
-  if (!forceRefresh && dbProjectsCache && now < dbProjectsCache.expiresAt) {
-    return dbProjectsCache.data
-  }
-
-  if (!forceRefresh && !accessTokenOverride && inFlightDbProjects) {
-    return inFlightDbProjects
-  }
-
-  const runFetch = async (): Promise<ProjectConfig[]> => {
+  const runFetch = async (resolvedToken?: string): Promise<ProjectConfig[]> => {
     try {
       const res = await fetchIamWithUserToken(
         `${BACKEND_BASE_URL}/api/iam/projects`,
-        accessTokenOverride
+        resolvedToken ?? accessTokenOverride
       )
       if (!res) {
         return dbProjectsCache?.data || getAllProjects()
@@ -122,9 +119,11 @@ export const fetchDbProjects = async (
         if (Array.isArray(data) && data.length > 0) {
           const configs = data.map(normalizeNestProject)
           configs.forEach((c) => registerProject(c))
+          const updatedAt = Date.now()
           dbProjectsCache = {
             data: configs,
-            expiresAt: Date.now() + DB_PROJECTS_CACHE_TTL_MS,
+            expiresAt: updatedAt + DB_PROJECTS_CACHE_TTL_MS,
+            staleUntil: updatedAt + DB_PROJECTS_STALE_TTL_MS,
           }
           return configs
         }
@@ -136,8 +135,36 @@ export const fetchDbProjects = async (
     return dbProjectsCache?.data || getAllProjects()
   }
 
+  if (!forceRefresh && dbProjectsCache) {
+    if (now < dbProjectsCache.expiresAt) {
+      return dbProjectsCache.data
+    }
+
+    // Stale-While-Revalidate: return cached projects immediately and refresh in background
+    if (!accessTokenOverride && now < dbProjectsCache.staleUntil) {
+      if (!inFlightDbProjects) {
+        const token = await getAuthToken()
+        if (token) {
+          const bg = runFetch(token)
+            .catch(() => dbProjectsCache?.data || getAllProjects())
+            .finally(() => {
+              if (inFlightDbProjects === bg) {
+                inFlightDbProjects = null
+              }
+            })
+          inFlightDbProjects = bg
+        }
+      }
+      return dbProjectsCache.data
+    }
+  }
+
+  if (!forceRefresh && !accessTokenOverride && inFlightDbProjects) {
+    return inFlightDbProjects
+  }
+
   if (accessTokenOverride) {
-    return runFetch()
+    return runFetch(accessTokenOverride)
   }
 
   const pending = runFetch().finally(() => {

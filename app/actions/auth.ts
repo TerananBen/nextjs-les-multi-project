@@ -2,7 +2,7 @@
 
 import { cache } from "react"
 import { cookies, headers } from "next/headers"
-import { getProjectConfig, fetchDbProjects } from "@/lib/project"
+import { getProjectConfig, fetchDbProjects, getActiveProjectCode } from "@/lib/project"
 import {
   getProjectById,
   resolveProjectUuid,
@@ -317,9 +317,14 @@ export interface MenuItem {
   api_version?: number
 }
 
+const BACKEND_BASE_URL = process.env.API_URL || "http://localhost:5000"
 const AUTHORIZED_MENU_CACHE_TTL_MS = 60_000
+const AUTHORIZED_MENU_STALE_TTL_MS = 10 * 60_000
 const AUTHORIZED_MENU_CACHE_MAX_ENTRIES = 500
-const authorizedMenuCache = new Map<string, { data: MenuItem[]; expiresAt: number }>()
+const authorizedMenuCache = new Map<
+  string,
+  { data: MenuItem[]; expiresAt: number; staleUntil: number }
+>()
 const inFlightAuthorizedMenus = new Map<string, Promise<MenuItem[]>>()
 
 export async function invalidateAuthorizedMenuCache(): Promise<void> {
@@ -334,10 +339,69 @@ const setAuthorizedMenuCache = (key: string, data: MenuItem[]): void => {
       authorizedMenuCache.delete(oldestKey)
     }
   }
+  const now = Date.now()
   authorizedMenuCache.set(key, {
     data,
-    expiresAt: Date.now() + AUTHORIZED_MENU_CACHE_TTL_MS,
+    expiresAt: now + AUTHORIZED_MENU_CACHE_TTL_MS,
+    staleUntil: now + AUTHORIZED_MENU_STALE_TTL_MS,
   })
+}
+
+const fetchMenusDirect = async (
+  token: string,
+  projectCode: string | undefined,
+  isSuperAdmin: boolean,
+  cacheKey: string | null
+): Promise<MenuItem[]> => {
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    }
+    if (projectCode) {
+      headers["X-Project-Name"] = projectCode
+    }
+    const response = await fetch(`${BACKEND_BASE_URL}/api/iam/permissions/my-menus`, {
+      cache: "no-store",
+      headers,
+    })
+    if (response.ok) {
+      const nestMenus = (await response.json().catch(() => null)) as MenuItem[] | null
+      if (nestMenus && Array.isArray(nestMenus) && nestMenus.length > 0) {
+        let resolvedMenus = nestMenus
+        if (
+          isSuperAdmin &&
+          !nestMenus.some(
+            (m) => m.menu_name === "system_api_setting" || m.menu_name === "V_SettingApi"
+          )
+        ) {
+          resolvedMenus = [
+            ...nestMenus,
+            {
+              menu_id: "17",
+              menu_name: "system_api_setting",
+              label: "API Settings",
+              path: "/setting-system/menu-superadmin",
+              readable: "1",
+              writable: "1",
+              control: "1",
+            },
+          ]
+        }
+        if (cacheKey) {
+          setAuthorizedMenuCache(cacheKey, resolvedMenus)
+        }
+        return resolvedMenus
+      }
+    }
+  } catch (e) {
+    console.error("Failed to fetch permissions from NestJS:", e)
+  }
+
+  if (isSuperAdmin) {
+    return SUPERADMIN_FULL_MENUS
+  }
+  return []
 }
 
 const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
@@ -363,9 +427,27 @@ const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
       : null
 
     if (cacheKey) {
+      const now = Date.now()
       const cached = authorizedMenuCache.get(cacheKey)
-      if (cached && Date.now() < cached.expiresAt) {
-        return cached.data
+      if (cached) {
+        if (now < cached.expiresAt) {
+          return cached.data
+        }
+        // Stale-While-Revalidate: return cached menus immediately and refresh in background
+        if (now < cached.staleUntil) {
+          if (!inFlightAuthorizedMenus.has(cacheKey)) {
+            const projectCode = await getActiveProjectCode()
+            const bg = fetchMenusDirect(jwtToken, projectCode, isSuperAdmin, cacheKey)
+              .catch(() => cached.data)
+              .finally(() => {
+                if (inFlightAuthorizedMenus.get(cacheKey) === bg) {
+                  inFlightAuthorizedMenus.delete(cacheKey)
+                }
+              })
+            inFlightAuthorizedMenus.set(cacheKey, bg)
+          }
+          return cached.data
+        }
       }
       const inFlight = inFlightAuthorizedMenus.get(cacheKey)
       if (inFlight) {
@@ -373,51 +455,13 @@ const loadAuthorizedMenu = cache(async (): Promise<MenuItem[]> => {
       }
     }
 
-    const fetchMenus = async (): Promise<MenuItem[]> => {
-      try {
-        const nestMenus = await fetchNestJs<MenuItem[]>("/api/permissions/my-menus")
-        if (nestMenus && Array.isArray(nestMenus) && nestMenus.length > 0) {
-          let resolvedMenus = nestMenus
-          if (
-            isSuperAdmin &&
-            !nestMenus.some(
-              (m) => m.menu_name === "system_api_setting" || m.menu_name === "V_SettingApi"
-            )
-          ) {
-            resolvedMenus = [
-              ...nestMenus,
-              {
-                menu_id: "17",
-                menu_name: "system_api_setting",
-                label: "API Settings",
-                path: "/setting-system/menu-superadmin",
-                readable: "1",
-                writable: "1",
-                control: "1",
-              },
-            ]
-          }
-          if (cacheKey) {
-            setAuthorizedMenuCache(cacheKey, resolvedMenus)
-          }
-          return resolvedMenus
-        }
-      } catch (e) {
-        console.error("Failed to fetch permissions from NestJS:", e)
-      }
-
-      // Fallback safeguard: If role is SuperAdmin, return full system menus
-      if (isSuperAdmin) {
-        return SUPERADMIN_FULL_MENUS
-      }
-      return []
-    }
+    const projectCode = await getActiveProjectCode()
 
     if (!cacheKey) {
-      return fetchMenus()
+      return fetchMenusDirect(jwtToken, projectCode, isSuperAdmin, null)
     }
 
-    const pending = fetchMenus().finally(() => {
+    const pending = fetchMenusDirect(jwtToken, projectCode, isSuperAdmin, cacheKey).finally(() => {
       if (inFlightAuthorizedMenus.get(cacheKey) === pending) {
         inFlightAuthorizedMenus.delete(cacheKey)
       }

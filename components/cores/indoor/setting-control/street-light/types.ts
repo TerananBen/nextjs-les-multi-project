@@ -1,6 +1,16 @@
 import type { GroupConfigData } from "@/types/group-config"
 
 export type GatewayConnectionStatus = "online" | "offline" | "unknown"
+export type GatewayBrand = "tridonic" | "logic_link"
+export type IpInputMode = "single" | "range"
+
+export interface ScannedGatewayDevice {
+  SN: string
+  name: string
+  deviceType: "light" | "sensor" | "driver"
+  address: string
+  status: "online" | "ready"
+}
 
 export interface IndoorGatewayData extends GroupConfigData {
   SN: string

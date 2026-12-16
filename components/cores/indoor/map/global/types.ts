@@ -4,11 +4,34 @@ import type { IndoorGatewayData } from "@/components/cores/indoor/setting-contro
 export const FLOOR_CANVAS_WIDTH = 1000
 export const FLOOR_CANVAS_HEIGHT = 650
 
-export interface CoverageZone {
+export interface PolygonPoint {
   x: number
   y: number
-  width: number
-  height: number
+}
+
+export interface CoverageZone {
+  points: PolygonPoint[]
+}
+
+export const formatSvgPoints = (points: PolygonPoint[]): string =>
+  points.map((p) => `${p.x},${p.y}`).join(" ")
+
+export const getPolygonLabelAnchor = (points: PolygonPoint[]): PolygonPoint => {
+  if (points.length === 0) return { x: 0, y: 0 }
+  let minX = points[0].x
+  let maxX = points[0].x
+  let minY = points[0].y
+  let maxY = points[0].y
+  for (const p of points) {
+    if (p.x < minX) minX = p.x
+    if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y
+    if (p.y > maxY) maxY = p.y
+  }
+  return {
+    x: Math.round((minX + maxX) / 2),
+    y: Math.round(minY + Math.min(20, (maxY - minY) * 0.25)),
+  }
 }
 
 export interface FloorPlanGateway extends IndoorGatewayData {
@@ -103,22 +126,53 @@ const INITIAL_PLACEMENTS: Record<
   "GW-IN-2026-0001": {
     x: 500,
     y: 165,
-    zone: { x: 350, y: 100, width: 300, height: 110 },
+    zone: {
+      points: [
+        { x: 345, y: 98 },
+        { x: 655, y: 98 },
+        { x: 675, y: 175 },
+        { x: 500, y: 218 },
+        { x: 325, y: 175 },
+      ],
+    },
   },
   "GW-IN-2026-0002": {
     x: 215,
     y: 330,
-    zone: { x: 110, y: 245, width: 210, height: 245 },
+    zone: {
+      points: [
+        { x: 110, y: 245 },
+        { x: 320, y: 245 },
+        { x: 320, y: 490 },
+        { x: 110, y: 490 },
+      ],
+    },
   },
   "GW-IN-2026-0003": {
     x: 785,
     y: 330,
-    zone: { x: 680, y: 245, width: 210, height: 245 },
+    zone: {
+      points: [
+        { x: 680, y: 245 },
+        { x: 890, y: 245 },
+        { x: 890, y: 490 },
+        { x: 680, y: 490 },
+      ],
+    },
   },
   "GW-IN-2026-0004": {
     x: 500,
     y: 375,
-    zone: { x: 405, y: 300, width: 190, height: 150 },
+    zone: {
+      points: [
+        { x: 455, y: 295 },
+        { x: 545, y: 295 },
+        { x: 595, y: 375 },
+        { x: 545, y: 455 },
+        { x: 455, y: 455 },
+        { x: 405, y: 375 },
+      ],
+    },
   },
   "GW-IN-2026-0005": {
     x: 500,

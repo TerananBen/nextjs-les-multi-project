@@ -21,7 +21,20 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
-import { ChevronLeft, ChevronRight, Loader2, Search, Trash2, Save, Plus, Edit } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Edit,
+  Loader2,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+} from "lucide-react"
+import { cn } from "@/lib/utils"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +69,23 @@ interface AddDeviceDialogProps {
   group: GroupConfigData
 }
 
+type AddDeviceSortKey = "imsi" | "street_light_name" | "gov_name" | "lat" | "lng"
+type SortDirection = "asc" | "desc"
+
+const compareNaturalString = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+
+const compareOptionalNumber = (a: string | undefined, b: string | undefined): number => {
+  const numA = a && a.trim() !== "" && a.trim() !== "-" ? Number(a) : Number.NaN
+  const numB = b && b.trim() !== "" && b.trim() !== "-" ? Number(b) : Number.NaN
+  const validA = Number.isFinite(numA)
+  const validB = Number.isFinite(numB)
+  if (!validA && !validB) return 0
+  if (!validA) return 1
+  if (!validB) return -1
+  return numA - numB
+}
+
 export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDeviceDialogProps) {
   const t = useTranslations("GroupConfig.addDeviceDialog")
   const hasMutatedRef = React.useRef(false)
@@ -65,6 +95,10 @@ export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDev
 
   const [loading, setLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [sortConfig, setSortConfig] = React.useState<{
+    key: AddDeviceSortKey
+    direction: SortDirection
+  } | null>(null)
 
   // Add Device State
   const [availableImsis, setAvailableImsis] = React.useState<string[]>([])
@@ -119,6 +153,7 @@ export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDev
       // Reset state when closed
       setData([])
       setSearchQuery("")
+      setSortConfig(null)
       setCurrentPage(1)
     }
   }, [open, group.group_name, group.group_code])
@@ -134,16 +169,58 @@ export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDev
     )
   }, [data, searchQuery])
 
+  const sortedData = React.useMemo(() => {
+    if (!sortConfig) return filteredData
+    const { key, direction } = sortConfig
+    const multiplier = direction === "asc" ? 1 : -1
+    return [...filteredData].sort((a, b) => {
+      if (key === "lat" || key === "lng") {
+        const numCmp = compareOptionalNumber(a[key], b[key])
+        // Keep empty values at the bottom regardless of sort direction
+        const emptyA = !a[key] || a[key]?.trim() === "" || a[key]?.trim() === "-"
+        const emptyB = !b[key] || b[key]?.trim() === "" || b[key]?.trim() === "-"
+        if (emptyA !== emptyB) return emptyA ? 1 : -1
+        return numCmp * multiplier
+      }
+      const strA = (a[key] || "").trim()
+      const strB = (b[key] || "").trim()
+      if (!strA && !strB) return 0
+      if (!strA) return 1
+      if (!strB) return -1
+      return compareNaturalString(strA, strB) * multiplier
+    })
+  }, [filteredData, sortConfig])
+
+  const handleSort = (key: AddDeviceSortKey) => {
+    setSortConfig((prev) => {
+      if (!prev || prev.key !== key) return { key, direction: "asc" }
+      if (prev.direction === "asc") return { key, direction: "desc" }
+      return null
+    })
+    setCurrentPage(1)
+  }
+
+  const renderSortIcon = (key: AddDeviceSortKey) => {
+    if (!sortConfig || sortConfig.key !== key) {
+      return <ArrowUpDown className="ml-1.5 h-3.5 w-3.5 text-muted-foreground shrink-0" />
+    }
+    return sortConfig.direction === "asc" ? (
+      <ArrowUp className="ml-1.5 h-3.5 w-3.5 text-primary shrink-0" />
+    ) : (
+      <ArrowDown className="ml-1.5 h-3.5 w-3.5 text-primary shrink-0" />
+    )
+  }
+
   // Reset to page 1 when search query changes
   React.useEffect(() => {
     setCurrentPage(1)
   }, [searchQuery])
 
   // Pagination Logic
-  const totalPages = Math.ceil(filteredData.length / pageSize)
+  const totalPages = Math.ceil(sortedData.length / pageSize)
   const startIndex = (currentPage - 1) * pageSize
   const endIndex = startIndex + pageSize
-  const paginatedData = filteredData.slice(startIndex, endIndex)
+  const paginatedData = sortedData.slice(startIndex, endIndex)
 
   const handlePrevPage = () => {
     setCurrentPage((prev) => Math.max(prev - 1, 1))
@@ -353,11 +430,81 @@ export function AddDeviceDialog({ open, onOpenChange, onMutated, group }: AddDev
                 <Table className="relative w-full whitespace-nowrap md:whitespace-normal">
                   <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-sm">
                     <TableRow>
-                      <TableHead>{t("table.imsi")}</TableHead>
-                      <TableHead className="w-[200px]">{t("table.name")}</TableHead>
-                      <TableHead className="w-[150px]">{t("table.gov")}</TableHead>
-                      <TableHead className="w-[120px]">{t("table.lat")}</TableHead>
-                      <TableHead className="w-[120px]">{t("table.lng")}</TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSort("imsi")}
+                          className={cn(
+                            "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                            sortConfig?.key === "imsi" && "text-foreground"
+                          )}
+                        >
+                          {t("table.imsi")}
+                          {renderSortIcon("imsi")}
+                        </Button>
+                      </TableHead>
+                      <TableHead className="w-[200px]">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSort("street_light_name")}
+                          className={cn(
+                            "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                            sortConfig?.key === "street_light_name" && "text-foreground"
+                          )}
+                        >
+                          {t("table.name")}
+                          {renderSortIcon("street_light_name")}
+                        </Button>
+                      </TableHead>
+                      <TableHead className="w-[150px]">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSort("gov_name")}
+                          className={cn(
+                            "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                            sortConfig?.key === "gov_name" && "text-foreground"
+                          )}
+                        >
+                          {t("table.gov")}
+                          {renderSortIcon("gov_name")}
+                        </Button>
+                      </TableHead>
+                      <TableHead className="w-[120px]">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSort("lat")}
+                          className={cn(
+                            "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                            sortConfig?.key === "lat" && "text-foreground"
+                          )}
+                        >
+                          {t("table.lat")}
+                          {renderSortIcon("lat")}
+                        </Button>
+                      </TableHead>
+                      <TableHead className="w-[120px]">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSort("lng")}
+                          className={cn(
+                            "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                            sortConfig?.key === "lng" && "text-foreground"
+                          )}
+                        >
+                          {t("table.lng")}
+                          {renderSortIcon("lng")}
+                        </Button>
+                      </TableHead>
                       <TableHead className="text-right">{t("table.actions")}</TableHead>
                     </TableRow>
                   </TableHeader>

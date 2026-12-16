@@ -36,6 +36,9 @@ import { Slider } from "@/components/ui/slider"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Loader2,
   Search,
   Sun,
@@ -59,6 +62,33 @@ interface ControlGroupDialogProps {
 interface DeviceStatus extends GroupDetailWithLocation {
   isOnline: boolean
   commandStatus?: "pending" | "success" | "failed" | null
+}
+
+type ControlSortKey =
+  | "imsi"
+  | "street_light_name"
+  | "gov_name"
+  | "latLng"
+  | "lastWorkTime"
+  | "isOnline"
+  | "commandStatus"
+type SortDirection = "asc" | "desc"
+
+const COMMAND_STATUS_ORDER: Record<string, number> = {
+  success: 3,
+  pending: 2,
+  failed: 1,
+}
+
+const compareNaturalString = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+
+const parseCoord = (value: string | undefined): number | null => {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === "-") return null
+  const num = Number(trimmed)
+  return Number.isFinite(num) ? num : null
 }
 
 function formatTimestamp(timestamp: string): string {
@@ -193,6 +223,10 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
   const [originalData, setOriginalData] = React.useState<DeviceStatus[]>([])
   const [loading, setLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [sortConfig, setSortConfig] = React.useState<{
+    key: ControlSortKey
+    direction: SortDirection
+  } | null>(null)
 
   // Command State
   const [selectedImsis, setSelectedImsis] = React.useState<Set<string>>(new Set())
@@ -212,6 +246,75 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
         item.gov_name.toLowerCase().includes(lowerQuery)
     )
   }, [data, searchQuery])
+
+  const sortedData = React.useMemo(() => {
+    if (!sortConfig) return filteredData
+    const { key, direction } = sortConfig
+    const multiplier = direction === "asc" ? 1 : -1
+
+    return [...filteredData].sort((a, b) => {
+      if (key === "isOnline") {
+        if (a.isOnline === b.isOnline) return 0
+        return (a.isOnline ? 1 : -1) * multiplier
+      }
+
+      if (key === "commandStatus") {
+        const rankA = a.commandStatus ? (COMMAND_STATUS_ORDER[a.commandStatus] ?? 0) : 0
+        const rankB = b.commandStatus ? (COMMAND_STATUS_ORDER[b.commandStatus] ?? 0) : 0
+        if (rankA === 0 && rankB === 0) return 0
+        if (rankA === 0) return 1
+        if (rankB === 0) return -1
+        return (rankA - rankB) * multiplier
+      }
+
+      if (key === "lastWorkTime") {
+        const timeA = parseCustomDate(a.time_stamp || a.last_update)?.getTime() ?? null
+        const timeB = parseCustomDate(b.time_stamp || b.last_update)?.getTime() ?? null
+        if (timeA === null && timeB === null) return 0
+        if (timeA === null) return 1
+        if (timeB === null) return -1
+        return (timeA - timeB) * multiplier
+      }
+
+      if (key === "latLng") {
+        const latA = parseCoord(a.lat)
+        const latB = parseCoord(b.lat)
+        if (latA === null && latB === null) return 0
+        if (latA === null) return 1
+        if (latB === null) return -1
+        if (latA !== latB) return (latA - latB) * multiplier
+        const lngA = parseCoord(a.lng) ?? 0
+        const lngB = parseCoord(b.lng) ?? 0
+        return (lngA - lngB) * multiplier
+      }
+
+      const strA = (a[key] || "").trim()
+      const strB = (b[key] || "").trim()
+      if (!strA && !strB) return 0
+      if (!strA) return 1
+      if (!strB) return -1
+      return compareNaturalString(strA, strB) * multiplier
+    })
+  }, [filteredData, sortConfig])
+
+  const handleSort = (key: ControlSortKey) => {
+    setSortConfig((prev) => {
+      if (!prev || prev.key !== key) return { key, direction: "asc" }
+      if (prev.direction === "asc") return { key, direction: "desc" }
+      return null
+    })
+  }
+
+  const renderSortIcon = (key: ControlSortKey) => {
+    if (!sortConfig || sortConfig.key !== key) {
+      return <ArrowUpDown className="ml-1.5 h-3.5 w-3.5 text-muted-foreground shrink-0" />
+    }
+    return sortConfig.direction === "asc" ? (
+      <ArrowUp className="ml-1.5 h-3.5 w-3.5 text-primary shrink-0" />
+    ) : (
+      <ArrowDown className="ml-1.5 h-3.5 w-3.5 text-primary shrink-0" />
+    )
+  }
 
   const allSelected = filteredData.length > 0 && selectedImsis.size === filteredData.length
   const isIndeterminate = selectedImsis.size > 0 && selectedImsis.size < filteredData.length
@@ -276,6 +379,7 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
       setCommandToken(null)
       setSelectedImsis(new Set())
       setSearchQuery("")
+      setSortConfig(null)
     }
   }, [open, fetchData])
 
@@ -554,15 +658,111 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
                         onCheckedChange={handleSelectAll}
                       />
                     </TableHead>
-                    <TableHead>{t("table.imsi")}</TableHead>
-                    <TableHead>{t("table.name")}</TableHead>
-                    <TableHead>{t("table.asset")}</TableHead>
-                    <TableHead className="min-w-[130px]">
-                      {t("table.lat")}, {t("table.lng")}
+                    <TableHead>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("imsi")}
+                        className={cn(
+                          "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "imsi" && "text-foreground"
+                        )}
+                      >
+                        {t("table.imsi")}
+                        {renderSortIcon("imsi")}
+                      </Button>
                     </TableHead>
-                    <TableHead>{t("table.lastWorkTime")}</TableHead>
-                    <TableHead className="text-center">{t("table.status")}</TableHead>
-                    <TableHead className="text-center">{t("table.cmdStatus")}</TableHead>
+                    <TableHead>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("street_light_name")}
+                        className={cn(
+                          "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "street_light_name" && "text-foreground"
+                        )}
+                      >
+                        {t("table.name")}
+                        {renderSortIcon("street_light_name")}
+                      </Button>
+                    </TableHead>
+                    <TableHead>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("gov_name")}
+                        className={cn(
+                          "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "gov_name" && "text-foreground"
+                        )}
+                      >
+                        {t("table.asset")}
+                        {renderSortIcon("gov_name")}
+                      </Button>
+                    </TableHead>
+                    <TableHead className="min-w-[130px]">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("latLng")}
+                        className={cn(
+                          "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "latLng" && "text-foreground"
+                        )}
+                      >
+                        {t("table.lat")}, {t("table.lng")}
+                        {renderSortIcon("latLng")}
+                      </Button>
+                    </TableHead>
+                    <TableHead>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("lastWorkTime")}
+                        className={cn(
+                          "-ml-3 h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "lastWorkTime" && "text-foreground"
+                        )}
+                      >
+                        {t("table.lastWorkTime")}
+                        {renderSortIcon("lastWorkTime")}
+                      </Button>
+                    </TableHead>
+                    <TableHead className="text-center">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("isOnline")}
+                        className={cn(
+                          "mx-auto flex h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "isOnline" && "text-foreground"
+                        )}
+                      >
+                        {t("table.status")}
+                        {renderSortIcon("isOnline")}
+                      </Button>
+                    </TableHead>
+                    <TableHead className="text-center">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleSort("commandStatus")}
+                        className={cn(
+                          "mx-auto flex h-8 text-xs sm:text-sm font-semibold hover:bg-muted/50 cursor-pointer",
+                          sortConfig?.key === "commandStatus" && "text-foreground"
+                        )}
+                      >
+                        {t("table.cmdStatus")}
+                        {renderSortIcon("commandStatus")}
+                      </Button>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -575,8 +775,8 @@ export function ControlGroupDialog({ open, onOpenChange, group }: ControlGroupDi
                         </div>
                       </TableCell>
                     </TableRow>
-                  ) : filteredData.length ? (
-                    filteredData.map((item) => (
+                  ) : sortedData.length ? (
+                    sortedData.map((item) => (
                       <DeviceRow
                         key={item.imsi}
                         item={item}

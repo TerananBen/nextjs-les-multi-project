@@ -9,7 +9,7 @@ import { DataTable } from "./data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
-import { Search, Loader2, Plus, X, Layers, Radio, CheckCircle2, FolderX } from "lucide-react"
+import { Search, Loader2, Plus, X, Layers, CheckCircle2, FolderX } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   Dialog,
@@ -109,10 +109,6 @@ export function GroupConfigClient({ initialData = EMPTY_GROUPS }: GroupConfigCli
     }
     return result
   }, [data, groupFilter, searchQuery])
-
-  const totalDevicesCount = React.useMemo(() => {
-    return data.reduce((acc, curr) => acc + (parseInt(curr.total_rtu, 10) || 0), 0)
-  }, [data])
 
   const activeGroupsCount = React.useMemo(() => {
     return data.filter((curr) => (parseInt(curr.total_rtu, 10) || 0) > 0).length
@@ -220,7 +216,7 @@ export function GroupConfigClient({ initialData = EMPTY_GROUPS }: GroupConfigCli
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
         {/* Card 1: Total Groups */}
         <button
           type="button"
@@ -246,25 +242,7 @@ export function GroupConfigClient({ initialData = EMPTY_GROUPS }: GroupConfigCli
           </div>
         </button>
 
-        {/* Card 2: Total Grouped Devices */}
-        <div className="flex items-center gap-3.5 p-3.5 rounded-xl border border-border/80 bg-muted/40 shadow-2xs">
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-            <Radio className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground font-medium truncate">
-              {t("kpi.totalDevices")}
-            </p>
-            <div className="flex items-baseline gap-1.5">
-              <p className="text-xl font-bold tracking-tight text-foreground">
-                {totalDevicesCount}
-              </p>
-              <span className="text-xs text-muted-foreground">{t("kpi.devicesUnit")}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Active Groups */}
+        {/* Card 2: Active Groups */}
         <button
           type="button"
           onClick={() => setGroupFilter((prev) => (prev === "ACTIVE" ? "ALL" : "ACTIVE"))}

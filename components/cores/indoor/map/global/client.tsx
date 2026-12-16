@@ -26,17 +26,6 @@ export default function IndoorFloorMapClient({ initialGateways }: IndoorFloorMap
     setIsDrawZoneMode(false)
   }, [initialGateways])
 
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSelectedSN(null)
-        setIsDrawZoneMode(false)
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
-
   const handleSelectGateway = React.useCallback((sn: string | null, enableDraw = false) => {
     setSelectedSN(sn)
     setIsDrawZoneMode(Boolean(sn && enableDraw))

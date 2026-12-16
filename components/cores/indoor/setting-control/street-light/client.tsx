@@ -8,8 +8,9 @@ import { MOCK_INDOOR_GATEWAYS } from "./mock-gateways"
 import type { IndoorGatewayData } from "./types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Search, RefreshCw, X } from "lucide-react"
+import { Search, RefreshCw, X, Radar } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { AddScanGatewayDialog } from "./add-scan-gateway-dialog"
 
 interface GroupConfigClientProps {
   initialData?: IndoorGatewayData[]
@@ -22,6 +23,7 @@ export function GroupConfigClient({ initialData = MOCK_INDOOR_GATEWAYS }: GroupC
   const [data, setData] = React.useState<IndoorGatewayData[]>(initialData)
   const [loading, setLoading] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [addScanOpen, setAddScanOpen] = React.useState(false)
 
   React.useEffect(() => {
     setData(initialData)
@@ -34,6 +36,10 @@ export function GroupConfigClient({ initialData = MOCK_INDOOR_GATEWAYS }: GroupC
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  const handleGatewayAdded = React.useCallback((newGateway: IndoorGatewayData) => {
+    setData((prev) => [newGateway, ...prev])
   }, [])
 
   // Columns
@@ -75,6 +81,20 @@ export function GroupConfigClient({ initialData = MOCK_INDOOR_GATEWAYS }: GroupC
           )}
         </div>
 
+        {/* Add / Scan Button */}
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setAddScanOpen(true)}
+          disabled={loading}
+          aria-label={t("addScan")}
+          title={t("addScan")}
+          className="h-9 px-3 sm:px-3.5 shrink-0 cursor-pointer text-sm font-medium shadow-2xs"
+        >
+          <Radar className="h-4 w-4 mr-1.5 shrink-0" />
+          <span>{t("addScan")}</span>
+        </Button>
+
         {/* Refresh Button */}
         <Button
           type="button"
@@ -95,6 +115,12 @@ export function GroupConfigClient({ initialData = MOCK_INDOOR_GATEWAYS }: GroupC
       <div className="flex-1 flex flex-col min-h-0">
         <DataTable columns={columns} data={filteredData} loading={loading} />
       </div>
+
+      <AddScanGatewayDialog
+        open={addScanOpen}
+        onOpenChange={setAddScanOpen}
+        onGatewayAdded={handleGatewayAdded}
+      />
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useLocale, useTranslations } from "next-intl"
 import {
+  Check,
   Eraser,
   Lightbulb,
   MapPin,
@@ -11,10 +12,11 @@ import {
   Move,
   PanelRightClose,
   PanelRightOpen,
+  Pentagon,
   Radio,
   RotateCcw,
   Router,
-  SquareDashed,
+  Undo2,
   Wifi,
   WifiOff,
   X,
@@ -27,9 +29,12 @@ import { cn } from "@/lib/utils"
 import {
   FLOOR_CANVAS_HEIGHT,
   FLOOR_CANVAS_WIDTH,
+  formatSvgPoints,
   getGatewayAccent,
+  getPolygonLabelAnchor,
   type CoverageZone,
   type FloorPlanGateway,
+  type PolygonPoint,
 } from "./types"
 
 const ZOOM_STEPS = [60, 75, 85, 100, 125, 150, 175, 200, 250] as const
@@ -42,13 +47,36 @@ const PIN_MIN_X = 48
 const PIN_MAX_X = FLOOR_CANVAS_WIDTH - 48
 const PIN_MIN_Y = 48
 const PIN_MAX_Y = FLOOR_CANVAS_HEIGHT - 48
+const ZONE_MIN_X = 28
+const ZONE_MAX_X = FLOOR_CANVAS_WIDTH - 28
+const ZONE_MIN_Y = 28
+const ZONE_MAX_Y = FLOOR_CANVAS_HEIGHT - 28
 const DRAG_THRESHOLD_PX = 5
-const MIN_ZONE_SIZE = 16
+const CLOSE_SNAP_RADIUS = 16
+const MIN_VERTEX_DISTANCE = 4
 const TOOLTIP_WIDTH = 276
 const TOOLTIP_HEIGHT = 216
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value))
+
+const deduplicatePolygonPoints = (points: PolygonPoint[]): PolygonPoint[] => {
+  const result: PolygonPoint[] = []
+  for (const pt of points) {
+    const prev = result[result.length - 1]
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= MIN_VERTEX_DISTANCE) {
+      result.push(pt)
+    }
+  }
+  if (result.length > 2) {
+    const first = result[0]
+    const last = result[result.length - 1]
+    if (Math.hypot(last.x - first.x, last.y - first.y) < MIN_VERTEX_DISTANCE) {
+      result.pop()
+    }
+  }
+  return result
+}
 
 const formatLastSeen = (value: string | null | undefined, locale: string): string => {
   if (!value) return "-"
@@ -85,10 +113,10 @@ interface DragState {
   moved: boolean
 }
 
-interface DrawState {
+interface VertexDragState {
   sn: string
-  startX: number
-  startY: number
+  vertexIndex: number
+  points: PolygonPoint[]
 }
 
 interface PanState {
@@ -118,9 +146,9 @@ export const FloorPlanCanvas = ({
   const viewportRef = React.useRef<HTMLDivElement>(null)
   const svgRef = React.useRef<SVGSVGElement>(null)
   const dragStateRef = React.useRef<DragState | null>(null)
-  const drawStateRef = React.useRef<DrawState | null>(null)
+  const vertexDragRef = React.useRef<VertexDragState | null>(null)
   const panStateRef = React.useRef<PanState | null>(null)
-  const draftZoneRef = React.useRef<CoverageZone | null>(null)
+  const draftPointsRef = React.useRef<PolygonPoint[]>([])
 
   const [zoomIndex, setZoomIndex] = React.useState<number>(DEFAULT_ZOOM_INDEX)
   const [panOffset, setPanOffset] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 })
@@ -128,7 +156,9 @@ export const FloorPlanCanvas = ({
   const [isFullscreen, setIsFullscreen] = React.useState(false)
   const [hoveredSN, setHoveredSN] = React.useState<string | null>(null)
   const [draggingSN, setDraggingSN] = React.useState<string | null>(null)
-  const [draftZone, setDraftZone] = React.useState<CoverageZone | null>(null)
+  const [isDraggingVertex, setIsDraggingVertex] = React.useState(false)
+  const [draftPoints, setDraftPoints] = React.useState<PolygonPoint[]>([])
+  const [cursorPoint, setCursorPoint] = React.useState<PolygonPoint | null>(null)
   const [isDragOverCanvas, setIsDragOverCanvas] = React.useState(false)
 
   const zoomPercent = ZOOM_STEPS[zoomIndex] ?? 100
@@ -142,9 +172,80 @@ export const FloorPlanCanvas = ({
   )
 
   const hoveredGateway = React.useMemo(() => {
-    if (!hoveredSN || draggingSN || draftZone || isPanning) return null
+    if (!hoveredSN || draggingSN || isDraggingVertex || draftPoints.length > 0 || isPanning) {
+      return null
+    }
     return placedGateways.find((gw) => gw.SN === hoveredSN) ?? null
-  }, [placedGateways, hoveredSN, draggingSN, draftZone, isPanning])
+  }, [placedGateways, hoveredSN, draggingSN, isDraggingVertex, draftPoints.length, isPanning])
+
+  const clearDraft = React.useCallback(() => {
+    draftPointsRef.current = []
+    setDraftPoints([])
+    setCursorPoint(null)
+  }, [])
+
+  const commitDraftPolygon = React.useCallback(
+    (sn: string) => {
+      const cleaned = deduplicatePolygonPoints(draftPointsRef.current)
+      if (cleaned.length < 3) return
+      clearDraft()
+      onUpdateZone(sn, { points: cleaned })
+    },
+    [clearDraft, onUpdateZone]
+  )
+
+  const handleUndoPoint = React.useCallback(() => {
+    if (draftPointsRef.current.length === 0) return
+    const next = draftPointsRef.current.slice(0, -1)
+    draftPointsRef.current = next
+    setDraftPoints(next)
+    if (next.length === 0) {
+      setCursorPoint(null)
+    }
+  }, [])
+
+  // Reset active draft polygon when switching gateway or exiting draw mode
+  React.useEffect(() => {
+    clearDraft()
+  }, [selectedSN, isDrawZoneMode, clearDraft])
+
+  // Keyboard controls: Escape cancels draft or selection, Enter closes polygon, Backspace/Ctrl+Z undoes last point
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return
+      }
+      if (e.key === "Escape") {
+        if (draftPointsRef.current.length > 0) {
+          clearDraft()
+        } else if (selectedSN) {
+          onSelectGateway(null, false)
+        }
+        return
+      }
+      if (!selectedGateway || !isDrawZoneMode) return
+      if (e.key === "Enter" && draftPointsRef.current.length >= 3) {
+        e.preventDefault()
+        commitDraftPolygon(selectedGateway.SN)
+      } else if (
+        (e.key === "Backspace" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")) &&
+        draftPointsRef.current.length > 0
+      ) {
+        e.preventDefault()
+        handleUndoPoint()
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [
+    selectedSN,
+    selectedGateway,
+    isDrawZoneMode,
+    clearDraft,
+    commitDraftPolygon,
+    handleUndoPoint,
+    onSelectGateway,
+  ])
 
   React.useEffect(() => {
     const handleFullscreenChange = () => {
@@ -234,22 +335,60 @@ export const FloorPlanCanvas = ({
     [getSvgPoint]
   )
 
+  const handleVertexPointerDown = React.useCallback(
+    (e: React.PointerEvent<SVGCircleElement>, gateway: FloorPlanGateway, vertexIndex: number) => {
+      if (e.button !== 0 || !gateway.zone) return
+      e.stopPropagation()
+      setHoveredSN(null)
+      setIsDraggingVertex(true)
+      vertexDragRef.current = {
+        sn: gateway.SN,
+        vertexIndex,
+        points: gateway.zone.points.map((p) => ({ ...p })),
+      }
+      svgRef.current?.setPointerCapture(e.pointerId)
+    },
+    []
+  )
+
   const handleSvgPointerDown = React.useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      const shouldDrawZone = Boolean(selectedGateway && isDrawZoneMode && e.button === 0)
-      if (shouldDrawZone && selectedGateway) {
-        const pt = getSvgPoint(e.clientX, e.clientY)
-        if (!pt) return
-        setHoveredSN(null)
-        drawStateRef.current = {
-          sn: selectedGateway.SN,
-          startX: pt.x,
-          startY: pt.y,
+      const shouldDrawPolygon = Boolean(selectedGateway && isDrawZoneMode && e.button === 0)
+      if (shouldDrawPolygon && selectedGateway) {
+        const rawPt = getSvgPoint(e.clientX, e.clientY)
+        if (!rawPt) return
+        const pt: PolygonPoint = {
+          x: Math.round(clamp(rawPt.x, ZONE_MIN_X, ZONE_MAX_X)),
+          y: Math.round(clamp(rawPt.y, ZONE_MIN_Y, ZONE_MAX_Y)),
         }
-        const initialDraft: CoverageZone = { x: pt.x, y: pt.y, width: 0, height: 0 }
-        draftZoneRef.current = initialDraft
-        setDraftZone(initialDraft)
-        svgRef.current?.setPointerCapture(e.pointerId)
+        setHoveredSN(null)
+
+        const current = draftPointsRef.current
+        // Close polygon on double-click when at least 3 vertices exist
+        if (e.detail >= 2 && current.length >= 3) {
+          commitDraftPolygon(selectedGateway.SN)
+          return
+        }
+
+        // Snap & close when clicking near the starting vertex with at least 3 points
+        if (current.length >= 3) {
+          const first = current[0]
+          if (Math.hypot(pt.x - first.x, pt.y - first.y) <= CLOSE_SNAP_RADIUS) {
+            commitDraftPolygon(selectedGateway.SN)
+            return
+          }
+        }
+
+        // Ignore near-duplicate consecutive clicks
+        const last = current[current.length - 1]
+        if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < MIN_VERTEX_DISTANCE) {
+          return
+        }
+
+        const next = [...current, pt]
+        draftPointsRef.current = next
+        setDraftPoints(next)
+        setCursorPoint(pt)
         return
       }
 
@@ -271,7 +410,7 @@ export const FloorPlanCanvas = ({
       }
       svg.setPointerCapture(e.pointerId)
     },
-    [selectedGateway, isDrawZoneMode, getSvgPoint, panOffset.x, panOffset.y]
+    [selectedGateway, isDrawZoneMode, getSvgPoint, commitDraftPolygon, panOffset.x, panOffset.y]
   )
 
   const handleSvgPointerMove = React.useCallback(
@@ -295,22 +434,20 @@ export const FloorPlanCanvas = ({
         return
       }
 
-      const draw = drawStateRef.current
-      if (draw) {
+      const vertexDrag = vertexDragRef.current
+      if (vertexDrag) {
         const pt = getSvgPoint(e.clientX, e.clientY)
         if (!pt) return
-        const x = Math.min(draw.startX, pt.x)
-        const y = Math.min(draw.startY, pt.y)
-        const width = Math.abs(pt.x - draw.startX)
-        const height = Math.abs(pt.y - draw.startY)
-        const nextDraft: CoverageZone = {
-          x: Math.round(x),
-          y: Math.round(y),
-          width: Math.round(width),
-          height: Math.round(height),
-        }
-        draftZoneRef.current = nextDraft
-        setDraftZone(nextDraft)
+        const nextPoints = vertexDrag.points.map((p, idx) =>
+          idx === vertexDrag.vertexIndex
+            ? {
+                x: Math.round(clamp(pt.x, ZONE_MIN_X, ZONE_MAX_X)),
+                y: Math.round(clamp(pt.y, ZONE_MIN_Y, ZONE_MAX_Y)),
+              }
+            : p
+        )
+        vertexDrag.points = nextPoints
+        onUpdateZone(vertexDrag.sn, { points: nextPoints })
         return
       }
 
@@ -322,9 +459,19 @@ export const FloorPlanCanvas = ({
           x: clamp(pan.startPanX - deltaSvgX, -MAX_PAN_X, MAX_PAN_X),
           y: clamp(pan.startPanY - deltaSvgY, -MAX_PAN_Y, MAX_PAN_Y),
         })
+        return
+      }
+
+      if (selectedGateway && isDrawZoneMode && draftPointsRef.current.length > 0) {
+        const pt = getSvgPoint(e.clientX, e.clientY)
+        if (!pt) return
+        setCursorPoint({
+          x: Math.round(clamp(pt.x, ZONE_MIN_X, ZONE_MAX_X)),
+          y: Math.round(clamp(pt.y, ZONE_MIN_Y, ZONE_MAX_Y)),
+        })
       }
     },
-    [getSvgPoint, onMoveGateway]
+    [getSvgPoint, onMoveGateway, onUpdateZone, selectedGateway, isDrawZoneMode]
   )
 
   const finishPointerInteraction = React.useCallback(
@@ -347,15 +494,9 @@ export const FloorPlanCanvas = ({
         return
       }
 
-      const draw = drawStateRef.current
-      if (draw) {
-        drawStateRef.current = null
-        const finalZone = draftZoneRef.current
-        draftZoneRef.current = null
-        setDraftZone(null)
-        if (finalZone && finalZone.width >= MIN_ZONE_SIZE && finalZone.height >= MIN_ZONE_SIZE) {
-          onUpdateZone(draw.sn, finalZone)
-        }
+      if (vertexDragRef.current) {
+        vertexDragRef.current = null
+        setIsDraggingVertex(false)
         return
       }
 
@@ -364,7 +505,7 @@ export const FloorPlanCanvas = ({
         setIsPanning(false)
       }
     },
-    [selectedSN, isDrawZoneMode, onSelectGateway, onUpdateZone]
+    [selectedSN, isDrawZoneMode, onSelectGateway]
   )
 
   const handleDropOnCanvas = React.useCallback(
@@ -690,98 +831,122 @@ export const FloorPlanCanvas = ({
               </text>
             </g>
 
-            {/* Layer 1: Saved Coverage Zones for Placed Gateways */}
+            {/* Layer 1: Saved Polygon Coverage Zones for Placed Gateways */}
             {placedGateways.map((gw) => {
-              if (!gw.zone) return null
+              if (!gw.zone || gw.zone.points.length < 3) return null
               const accent = getGatewayAccent(gw.accentIndex)
               const isSelected = gw.SN === selectedSN
               const isHovered = gw.SN === hoveredSN
+              const labelAnchor = getPolygonLabelAnchor(gw.zone.points)
+              const pillWidth = Math.max(gw.SN.length * 7.2 + 16, 86)
+              const showEditableVertices = isSelected && draftPoints.length === 0
+
               return (
-                <g key={`zone-${gw.SN}`} className="pointer-events-none">
-                  <rect
-                    x={gw.zone.x}
-                    y={gw.zone.y}
-                    width={gw.zone.width}
-                    height={gw.zone.height}
-                    rx={10}
+                <g key={`zone-${gw.SN}`}>
+                  <polygon
+                    points={formatSvgPoints(gw.zone.points)}
                     className={cn(
+                      "pointer-events-none transition-opacity",
                       accent.zoneStroke,
-                      isSelected || isHovered ? accent.zoneFillSelected : accent.zoneFill,
-                      "transition-opacity"
+                      isSelected || isHovered ? accent.zoneFillSelected : accent.zoneFill
                     )}
                     strokeWidth={isSelected ? 2.5 : 1.75}
+                    strokeLinejoin="round"
                     strokeDasharray={isSelected ? undefined : "7 4"}
                   />
                   {/* Zone label pill */}
-                  <rect
-                    x={gw.zone.x + 8}
-                    y={gw.zone.y + 8}
-                    width={Math.min(Math.max(gw.SN.length * 7.2 + 16, 86), Math.max(gw.zone.width - 16, 86))}
-                    height={22}
-                    rx={6}
-                    className="fill-foreground/85"
-                  />
-                  <text
-                    x={gw.zone.x + 16}
-                    y={gw.zone.y + 23}
-                    className="fill-background font-mono text-[10px] font-medium"
-                  >
-                    {gw.SN}
-                  </text>
-                  {isSelected && (
-                    <>
+                  <g className="pointer-events-none">
+                    <rect
+                      x={labelAnchor.x - pillWidth / 2}
+                      y={labelAnchor.y - 11}
+                      width={pillWidth}
+                      height={22}
+                      rx={6}
+                      className="fill-foreground/85"
+                    />
+                    <text
+                      x={labelAnchor.x}
+                      y={labelAnchor.y + 4}
+                      textAnchor="middle"
+                      className="fill-background font-mono text-[10px] font-medium"
+                    >
+                      {gw.SN}
+                    </text>
+                  </g>
+                  {showEditableVertices &&
+                    gw.zone.points.map((pt, idx) => (
                       <circle
-                        cx={gw.zone.x}
-                        cy={gw.zone.y}
-                        r={4.5}
-                        className={cn("fill-card", accent.pinRing)}
-                        strokeWidth={2}
+                        key={`zone-${gw.SN}-pt-${idx}`}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={5.5}
+                        onPointerDown={(e) => handleVertexPointerDown(e, gw, idx)}
+                        className={cn("fill-card cursor-move", accent.pinRing)}
+                        strokeWidth={2.25}
                       />
-                      <circle
-                        cx={gw.zone.x + gw.zone.width}
-                        cy={gw.zone.y}
-                        r={4.5}
-                        className={cn("fill-card", accent.pinRing)}
-                        strokeWidth={2}
-                      />
-                      <circle
-                        cx={gw.zone.x}
-                        cy={gw.zone.y + gw.zone.height}
-                        r={4.5}
-                        className={cn("fill-card", accent.pinRing)}
-                        strokeWidth={2}
-                      />
-                      <circle
-                        cx={gw.zone.x + gw.zone.width}
-                        cy={gw.zone.y + gw.zone.height}
-                        r={4.5}
-                        className={cn("fill-card", accent.pinRing)}
-                        strokeWidth={2}
-                      />
-                    </>
-                  )}
+                    ))}
                 </g>
               )
             })}
 
-            {/* Live Draft Coverage Zone Preview */}
-            {draftZone && selectedGateway && (
-              <g className="pointer-events-none">
-                <rect
-                  x={draftZone.x}
-                  y={draftZone.y}
-                  width={draftZone.width}
-                  height={draftZone.height}
-                  rx={10}
-                  className={cn(
-                    getGatewayAccent(selectedGateway.accentIndex).zoneFillSelected,
-                    getGatewayAccent(selectedGateway.accentIndex).zoneStroke
+            {/* Live Draft Polygon Coverage Zone Preview */}
+            {selectedGateway && isDrawZoneMode && draftPoints.length > 0 && (() => {
+              const accent = getGatewayAccent(selectedGateway.accentIndex)
+              const previewPoints = cursorPoint ? [...draftPoints, cursorPoint] : draftPoints
+              const firstPoint = draftPoints[0]
+              const isSnapReady =
+                draftPoints.length >= 3 &&
+                Boolean(
+                  cursorPoint &&
+                    Math.hypot(cursorPoint.x - firstPoint.x, cursorPoint.y - firstPoint.y) <=
+                      CLOSE_SNAP_RADIUS
+                )
+
+              return (
+                <g className="pointer-events-none">
+                  {previewPoints.length >= 3 && (
+                    <polygon
+                      points={formatSvgPoints(previewPoints)}
+                      className={accent.zoneFillSelected}
+                    />
                   )}
-                  strokeWidth={2.5}
-                  strokeDasharray="6 4"
-                />
-              </g>
-            )}
+                  <polyline
+                    points={formatSvgPoints(previewPoints)}
+                    fill="none"
+                    className={accent.zoneStroke}
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                    strokeDasharray="6 4"
+                  />
+                  {draftPoints.map((pt, idx) => {
+                    const isFirst = idx === 0
+                    return (
+                      <g key={`draft-pt-${idx}`}>
+                        {isFirst && isSnapReady && (
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={12}
+                            className={cn(accent.pinGlow, accent.pinRing)}
+                            strokeWidth={1.5}
+                          />
+                        )}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isFirst && isSnapReady ? 7 : isFirst ? 6 : 4.5}
+                          className={cn(
+                            isFirst && isSnapReady ? accent.pinBg : "fill-card",
+                            accent.pinRing
+                          )}
+                          strokeWidth={2.25}
+                        />
+                      </g>
+                    )
+                  })}
+                </g>
+              )
+            })()}
 
             {/* Layer 2: Draggable Gateway Pins */}
             {placedGateways.map((gw) => {
@@ -801,7 +966,7 @@ export const FloorPlanCanvas = ({
                   transform={`translate(${gw.x}, ${gw.y})`}
                   onPointerDown={(e) => handlePinPointerDown(e, gw)}
                   onPointerEnter={() => {
-                    if (!draggingSN && !draftZone) {
+                    if (!draggingSN && !isDraggingVertex && draftPoints.length === 0) {
                       setHoveredSN(gw.SN)
                     }
                   }}
@@ -999,10 +1164,44 @@ export const FloorPlanCanvas = ({
             onClick={onToggleDrawMode}
             className="h-7 px-2.5 text-xs gap-1.5 cursor-pointer"
           >
-            <SquareDashed className="h-3.5 w-3.5" />
+            <Pentagon className="h-3.5 w-3.5" />
             <span>{isDrawZoneMode ? t("drawingZone") : t("drawZone")}</span>
           </Button>
-          {selectedGateway.zone && (
+          {isDrawZoneMode && draftPoints.length > 0 && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleUndoPoint}
+                className="h-7 px-2 text-xs gap-1 cursor-pointer"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span>{t("undoPoint")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                disabled={draftPoints.length < 3}
+                onClick={() => commitDraftPolygon(selectedGateway.SN)}
+                className="h-7 px-2.5 text-xs gap-1 cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>{t("finishPolygon", { count: draftPoints.length })}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={clearDraft}
+                className="h-7 px-2 text-xs cursor-pointer text-muted-foreground"
+              >
+                {t("cancelDraw")}
+              </Button>
+            </>
+          )}
+          {selectedGateway.zone && draftPoints.length === 0 && (
             <Button
               type="button"
               size="sm"
@@ -1032,7 +1231,7 @@ export const FloorPlanCanvas = ({
       <div className="hidden sm:flex absolute bottom-3 right-3 z-20 items-center gap-1.5 rounded-lg bg-foreground/90 text-background px-3 py-1.5 text-xs shadow-md backdrop-blur-md pointer-events-none">
         {selectedGateway && isDrawZoneMode ? (
           <>
-            <SquareDashed className="h-3.5 w-3.5 shrink-0" />
+            <Pentagon className="h-3.5 w-3.5 shrink-0" />
             <span>{t("drawHint")}</span>
           </>
         ) : (

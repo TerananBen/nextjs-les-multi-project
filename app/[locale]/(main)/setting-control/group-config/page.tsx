@@ -1,18 +1,29 @@
 import { getTranslations } from "next-intl/server"
-import { GroupConfigClient } from "@/components/cores/setting-control/group-config/client"
+import { PageUnavailable } from "@/components/common/page-unavailable"
+import { ProjectComponent } from "@/lib/component-loader"
+import { getProjectConfig } from "@/lib/project"
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-    const { locale } = await params
-    const t = await getTranslations({ locale, namespace: "Sidebar" })
-    return {
-        title: t("menu.groupConfig"),
-    }
+  const { locale } = await params
+  const t = await getTranslations({ locale, namespace: "Sidebar" })
+  return {
+    title: t("menu.groupConfig"),
+  }
 }
 
-export default function Page() {
-    return (
-        <div className="flex flex-1 flex-col gap-4 p-4 md:gap-3 md:p-3 min-h-[calc(100vh-4rem)]">
-            <GroupConfigClient />
+export default async function Page() {
+  const project = await getProjectConfig()
+
+  return (
+    <ProjectComponent
+      name="setting-control/group-config"
+      projectType={project.projectType}
+      projectCode={project.code || project.id}
+      fallback={
+        <div className="flex flex-1 flex-col gap-4 p-4 md:gap-3 md:p-3">
+          <PageUnavailable />
         </div>
-    )
+      }
+    />
+  )
 }
